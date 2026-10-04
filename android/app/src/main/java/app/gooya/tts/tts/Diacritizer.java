@@ -103,21 +103,20 @@ public final class Diacritizer {
                 .replace('ك', 'ک')
                 .replace("ۀ", "هٔ")
                 .replace("ـ", "")
-                .replace('«', '"')
-                .replace('»', '"')
-                .replace('“', '"')
-                .replace('”', '"')
                 .replace("\r\n", "\n")
                 .replace('\r', '\n')
                 .replaceAll("[ \\t\\u00A0]+", " ")
                 .replaceAll(" ?([،؛؟!,.:;])", "$1");
     }
 
-    /** متن را برای ارسال به موتور گفتار آماده می‌کند */
+    /** متن را برای ارسال به موتور گفتار آماده کرده و تمام گیومه‌ها و علائم تداخل‌زا را حذف می‌کند */
     public static String prepareForEngine(String text) {
+        if (text == null) return "";
         return normalize(text)
-                .replaceAll("[\\u200B\\u200D\\uFEFF]", "")
+                .replaceAll("[«»“”\"'‹›`‟]", " ") // حذف کامل گیومه‌ها و نقل‌قول‌ها
+                .replaceAll("[\\u200B\\u200D\\uFEFF]", "") // حذف کاراکترهای مخفی و Zero-width
                 .replace("\u2026", "...")
+                .replaceAll(" +", " ") // اصلاح و تک‌فاصله‌ای کردن فاصله‌های اضافی ایجادشده
                 .trim();
     }
 
