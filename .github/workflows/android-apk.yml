@@ -1,15 +1,11 @@
 name: Build Android APK
 
 on:
-  push:
-    paths:
-      - "android/**"
-      - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
@@ -21,22 +17,14 @@ jobs:
           java-version: "17"
           distribution: "temurin"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Setup Gradle 5.2
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "5.2"
-          validate-wrappers: false
-
       - name: Build APK
         working-directory: android
-        run: gradle assembleDebug --stacktrace --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: gooya-android-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
