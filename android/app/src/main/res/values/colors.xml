@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="indigo_600">#4F46E5</color>
+    <color name="indigo_100">#E0E7FF</color>
+    <color name="indigo_900">#312E81</color>
+    <color name="violet_600">#7C3AED</color>
+    <color name="emerald_600">#059669</color>
+    <color name="emerald_100">#D1FAE5</color>
+    <color name="amber_100">#FEF3C7</color>
+    <color name="amber_800">#92400E</color>
+    <color name="rose_600">#E11D48</color>
+    <color name="slate_50">#F8FAFC</color>
+    <color name="slate_100">#F1F5F9</color>
+    <color name="slate_200">#E2E8F0</color>
+    <color name="slate_400">#94A3B8</color>
+    <color name="slate_500">#64748B</color>
+    <color name="slate_700">#334155</color>
+    <color name="slate_900">#0F172A</color>
+    <color name="player_bg">#1E1B4B</color>
+    <color name="highlight">#C7D2FE</color>
+    <color name="white">#FFFFFF</color>
+    <color name="ic_launcher_background">#4F46E5</color>
+</resources>
