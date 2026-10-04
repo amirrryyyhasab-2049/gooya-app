@@ -98,6 +98,7 @@ public final class Diacritizer {
     }
 
     public static String normalize(String text) {
+        if (text == null) return "";
         return text.replace('ي', 'ی')
                 .replace('ك', 'ک')
                 .replace("ۀ", "هٔ")
@@ -110,11 +111,12 @@ public final class Diacritizer {
 
     /** متن را برای ارسال به موتور گفتار آماده می‌کند */
     public static String prepareForEngine(String text) {
+        if (text == null) return "";
         return normalize(text)
-                .replaceAll("[\\u200B\\u200D\\uFEFF]", "")
-                .replace('«', '"')
-                .replace('»', '"')
+                .replaceAll("[\\u200B\\uFEFF]", "") // Remove invisible formatting chars
+                .replaceAll("[«»“”\"'‹›`‟]", " ")   // Convert all quote types to spaces to prevent TTS crash
                 .replace("\u2026", "...")
+                .replaceAll(" {2,}", " ")           // Collapse multiple consecutive spaces
                 .trim();
     }
 
