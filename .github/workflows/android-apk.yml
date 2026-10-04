@@ -1,4 +1,4 @@
-name: Build Android APK
+name: "Build-Android-APK"
 
 on:
   push:
@@ -19,25 +19,15 @@ jobs:
         java-version: '17'
         distribution: 'temurin'
 
-    - name: Setup Gradle
-      uses: gradle/actions/setup-gradle@v3
-      with:
-        gradle-version: '8.5'
-        cache-read-only: false
-
     - name: Grant execute permission for gradlew
       run: |
         cd android
-        chmod +x gradlew || true
+        chmod +x gradlew
 
     - name: Build APK with Gradle
       run: |
         cd android
-        if [ -f "./gradlew" ]; then
-          ./gradlew assembleDebug --stacktrace
-        else
-          gradle assembleDebug --stacktrace
-        fi
+        ./gradlew assembleDebug --stacktrace
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
