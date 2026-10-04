@@ -98,10 +98,15 @@ public final class Diacritizer {
     }
 
     public static String normalize(String text) {
+        if (text == null) return "";
         return text.replace('ي', 'ی')
                 .replace('ك', 'ک')
                 .replace("ۀ", "هٔ")
                 .replace("ـ", "")
+                .replace('«', '"')
+                .replace('»', '"')
+                .replace('“', '"')
+                .replace('”', '"')
                 .replace("\r\n", "\n")
                 .replace('\r', '\n')
                 .replaceAll("[ \\t\\u00A0]+", " ")
@@ -112,8 +117,6 @@ public final class Diacritizer {
     public static String prepareForEngine(String text) {
         return normalize(text)
                 .replaceAll("[\\u200B\\u200D\\uFEFF]", "")
-                .replace('«', '"')
-                .replace('»', '"')
                 .replace("\u2026", "...")
                 .trim();
     }
