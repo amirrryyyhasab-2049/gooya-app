@@ -19,28 +19,13 @@ jobs:
         java-version: '17'
         distribution: 'temurin'
 
-    - name: Check folder structure
-      run: |
-        ls -la
-        if [ -d "android" ]; then
-          echo "Android directory exists"
-        else
-          echo "Android directory NOT found!"
-          exit 1
-        fi
-
     - name: Grant execute permission for gradlew
-      run: |
-        chmod +x android/gradlew || true
+      run: chmod +x android/gradlew
 
     - name: Build APK with Gradle
       run: |
         cd android
-        if [ -f "./gradlew" ]; then
-          ./gradlew assembleDebug --stacktrace
-        else
-          gradle assembleDebug --stacktrace
-        fi
+        ./gradlew assembleDebug --stacktrace
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
