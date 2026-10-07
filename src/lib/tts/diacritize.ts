@@ -196,7 +196,6 @@ export function diacritize(input: string, userDictionary: Record<string, string>
 export function prepareForEngine(text: string, keepDiacritics = true) {
   let t = normalizePersian(text)
     .replace(/[\u200B\u200D\uFEFF]/g, "")
-    .replace(/[«»]/g, '"')
     .replace(/[\u2026]/g, "...")
     .trim();
   if (!keepDiacritics) t = stripDiacritics(t);
