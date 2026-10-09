@@ -27,10 +27,14 @@ jobs:
     - name: Build APK with Gradle
       run: |
         cd android
-        gradle assembleDebug --stacktrace
+        gradle assembleRelease --stacktrace
+
+    - name: Rename APK to Gooya.apk
+      run: |
+        mv android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/apk/release/Gooya.apk
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: gooya-android-apk
-        path: android/app/build/outputs/apk/debug/app-debug.apk
+        name: Gooya
+        path: android/app/build/outputs/apk/release/Gooya.apk
