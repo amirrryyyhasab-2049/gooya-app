@@ -18,20 +18,19 @@ jobs:
       with:
         java-version: '17'
         distribution: 'temurin'
-        cache: 'gradle'  # ← این رو اضافه کن (یا remove کن اگر بود)
+
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@v3
+      with:
+        gradle-version: '8.5'
 
     - name: Build APK with Gradle
       run: |
         cd android
-        chmod +x gradlew
-        ./gradlew assembleRelease --stacktrace
-
-    - name: Rename APK to Gooya.apk
-      run: |
-        mv android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/apk/release/Gooya.apk
+        gradle assembleDebug --stacktrace
 
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: Gooya
-        path: android/app/build/outputs/apk/release/Gooya.apk
+        name: gooya-android-apk
+        path: android/app/build/outputs/apk/debug/app-debug.apk
