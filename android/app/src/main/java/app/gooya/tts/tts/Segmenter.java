@@ -33,7 +33,7 @@ public final class Segmenter {
     private static final int P_PERIOD = 620, P_EXCLAIM = 700, P_QUESTION = 720, P_ELLIPSIS = 950, P_COMMA = 300,
             P_SEMICOLON = 420, P_COLON = 450, P_LINE = 560, P_VERSE = 700, P_PARAGRAPH = 1050, P_FORCED = 160;
 
-    private static final Pattern SENTENCE = Pattern.compile("[^.!?؟…]+(?:[.!?؟…]+|$)");
+    private static final Pattern SENTENCE = Pattern.compile("[^.!?؟…]+[.!?؟…]+[»”\"'’›‟„)}\\]）】〕〉》」』]*|[^.!?؟…]+$");
     private static final Pattern CLAUSE = Pattern.compile("[^،,؛;:]+(?:[،,؛;:]+|$)");
     private static final Pattern PARAGRAPH_SPLIT = Pattern.compile("\\n\\s*\\n+");
     private static final Pattern WORD_SPLIT = Pattern.compile("[\\s\\u200C]+");
