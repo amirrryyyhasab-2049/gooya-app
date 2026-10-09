@@ -18,16 +18,13 @@ jobs:
       with:
         java-version: '17'
         distribution: 'temurin'
-
-    - name: Setup Gradle
-      uses: gradle/actions/setup-gradle@v3
-      with:
-        gradle-version: '8.5'
+        cache: 'gradle'  # ← این رو اضافه کن (یا remove کن اگر بود)
 
     - name: Build APK with Gradle
       run: |
         cd android
-        gradle assembleRelease --stacktrace
+        chmod +x gradlew
+        ./gradlew assembleRelease --stacktrace
 
     - name: Rename APK to Gooya.apk
       run: |
