@@ -513,6 +513,9 @@ public final class SpeechEngine {
         if (m.contains("Unable to resolve host") || m.contains("Failed to connect") || m.contains("timeout") || m.contains("Network")) {
             return "اتصال اینترنت برقرار نیست. برای صدای نیورال به اینترنت نیاز است.";
         }
+        if (m.contains("403")) {
+            return "سرویس صدای نیورال دسترسی را رد کرد (۴۰۳). ساعت و تاریخ گوشی را روی «خودکار» بگذار؛ اگر در منطقه‌ای هستی که سرویس مایکروسافت محدود است، از VPN استفاده کن یا در تنظیمات «موتور دستگاه» را انتخاب کن.";
+        }
         return "دریافت صدا ناموفق بود: " + m;
     }
 
