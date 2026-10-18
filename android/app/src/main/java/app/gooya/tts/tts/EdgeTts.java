@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import android.util.Log;
+
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -28,11 +30,13 @@ import okio.ByteString;
  */
 public final class EdgeTts {
 
+    private static final String TAG = "EdgeTts";
     private static final String TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
     private static final String WSS_URL = "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1";
     private static final String CHROMIUM_VERSION = "143.0.3650.96";
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0";
-    private static final String ORIGIN = "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold";
+    // تغییر Origin به آدرس وب‌سایت رسمی (بعضی سرورها extension origin را رد می‌کنند)
+    private static final String ORIGIN = "https://www.bing.com";
     private static final String OUTPUT_FORMAT = "audio-24khz-48kbitrate-mono-mp3";
     private static final int CHUNK_CHARS = 1000;
     private static final Pattern CHUNK_SENTENCE = Pattern.compile("[^.!?؟…\\n]+(?:[.!?؟…]+|\\n+|$)");
@@ -108,22 +112,28 @@ public final class EdgeTts {
                 .url(url)
                 .header("User-Agent", USER_AGENT)
                 .header("Origin", ORIGIN)
+                .header("Referer", "https://www.bing.com/")
                 .header("Pragma", "no-cache")
                 .header("Cache-Control", "no-cache")
                 .header("Accept-Language", "en-US,en;q=0.9")
+                // بعضی از سرورها انتظار دارند Sec-WebSocket-Protocol مشخص باشد؛ اگر با مقدار زیر مشکل داشتی، آن را حذف کن یا مقدار دیگری امتحان کن
+                .header("Sec-WebSocket-Protocol", "ms-edge-speech")
                 .build();
+
+        Log.d(TAG, "Connecting to Edge TTS: " + url);
 
         final ByteArrayOutputStream audio = new ByteArrayOutputStream(64 * 1024);
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicBoolean turnEnded = new AtomicBoolean(false);
         final AtomicReference<String> failure = new AtomicReference<>();
         final String config = "Content-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n"
-                + "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},\"outputFormat\":\"" + OUTPUT_FORMAT + "\"}}}}";
+                + "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},\"outputFormat\":\"" + OUTPUT_FORMAT + "\"} }} }";
         final String body = "X-RequestId:" + requestId + "\r\nContent-Type:application/ssml+xml\r\nPath:ssml\r\n\r\n" + ssml(text, voice, rate, pitch);
 
         WebSocket ws = client().newWebSocket(request, new WebSocketListener() {
             @Override
             public void onOpen(WebSocket webSocket, Response response) {
+                Log.d(TAG, "WebSocket open, response=" + (response != null ? response.code() : -1));
                 webSocket.send(config);
                 webSocket.send(body);
             }
@@ -165,7 +175,20 @@ public final class EdgeTts {
             public void onFailure(WebSocket webSocket, Throwable t, Response response) {
                 if (!turnEnded.get()) {
                     String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
-                    if (response != null) msg = "HTTP " + response.code() + " — " + msg;
+                    if (response != null) {
+                        msg = "HTTP " + response.code() + " — " + msg;
+                        try {
+                            String headers = response.headers().toString();
+                            msg += "\nHeaders:\n" + headers;
+                            if (response.body() != null) {
+                                String bodyStr = response.body().string();
+                                msg += "\nBody:\n" + bodyStr;
+                            }
+                        } catch (Exception ex) {
+                            // ignore
+                        }
+                    }
+                    Log.e(TAG, "WebSocket failure: " + msg, t);
                     failure.set(msg);
                 }
                 done.countDown();
