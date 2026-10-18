@@ -7,6 +7,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Date;
+import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -14,8 +16,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import android.util.Log;
 
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -30,19 +30,18 @@ import okio.ByteString;
  */
 public final class EdgeTts {
 
-    private static final String TAG = "EdgeTts";
     private static final String TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
     private static final String WSS_URL = "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1";
     private static final String CHROMIUM_VERSION = "143.0.3650.96";
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0";
-    // Origin پیش‌فرض که معمولاً سرور می‌پذیرد
-    private static final String ORIGIN_PRIMARY = "https://www.bing.com";
-    private static final String ORIGIN_ALT = "https://bing.com";
+    private static final String ORIGIN = "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold";
     private static final String OUTPUT_FORMAT = "audio-24khz-48kbitrate-mono-mp3";
     private static final int CHUNK_CHARS = 1000;
     private static final Pattern CHUNK_SENTENCE = Pattern.compile("[^.!?؟…\\n]+(?:[.!?؟…]+|\\n+|$)");
 
     private static volatile OkHttpClient client;
+    /** اختلاف ساعت گوشی با ساعت سرور (ثانیه). با پاسخ ۴۰۳ خودکار تنظیم می‌شود. */
+    private static volatile long clockSkewSeconds = 0;
 
     private EdgeTts() {}
 
@@ -62,7 +61,7 @@ public final class EdgeTts {
     }
 
     static String secMsGec() {
-        long ticks = System.currentTimeMillis() / 1000L + 11644473600L;
+        long ticks = System.currentTimeMillis() / 1000L + clockSkewSeconds + 11644473600L;
         ticks -= ticks % 300;
         long windowsTicks = ticks * 10_000_000L;
         String input = windowsTicks + TOKEN;
@@ -106,165 +105,131 @@ public final class EdgeTts {
 
     /** یک قطعهٔ متن (حداکثر حدود ۱۰۰۰ نویسه) را به MP3 تبدیل می‌کند. */
     public static byte[] synthesize(String text, String voice, String rate, String pitch, long timeoutMs) throws IOException {
+        try {
+            return synthesizeOnce(text, voice, rate, pitch, timeoutMs);
+        } catch (IOException e) {
+            // ۴۰۳ معمولاً یعنی ساعت گوشی با سرور فرق دارد؛ ساعت را با هدر Date اصلاح و یک بار دوباره امتحان می‌کنیم.
+            String m = e.getMessage() == null ? "" : e.getMessage();
+            if (m.startsWith("HTTP 403") && clockSkewAdjusted) {
+                clockSkewAdjusted = false;
+                return synthesizeOnce(text, voice, rate, pitch, timeoutMs);
+            }
+            throw e;
+        }
+    }
+
+    private static volatile boolean clockSkewAdjusted = false;
+
+    private static String muid() {
+        Random r = new Random();
+        StringBuilder sb = new StringBuilder(32);
+        for (int i = 0; i < 32; i++) sb.append("0123456789ABCDEF".charAt(r.nextInt(16)));
+        return sb.toString();
+    }
+
+    private static void adjustSkew(Response response) {
+        try {
+            Date server = response.headers().getDate("Date");
+            if (server == null) return;
+            long skew = (server.getTime() - System.currentTimeMillis()) / 1000L;
+            clockSkewSeconds = skew;
+            clockSkewAdjusted = true;
+        } catch (Throwable ignored) { }
+    }
+
+    private static byte[] synthesizeOnce(String text, String voice, String rate, String pitch, long timeoutMs) throws IOException {
         final String requestId = uuid();
         String url = WSS_URL + "?TrustedClientToken=" + TOKEN + "&Sec-MS-GEC=" + secMsGec()
                 + "&Sec-MS-GEC-Version=1-" + CHROMIUM_VERSION + "&ConnectionId=" + uuid();
-
-        Log.d(TAG, "EdgeTts synthesize url=" + url);
-
-        // آماده‌سازی انواع درخواست برای تلاش پشت‌سرهم (fallbacks)
-        List<Request> candidates = new ArrayList<>();
-
-        Request.Builder base = new Request.Builder()
+        Request request = new Request.Builder()
                 .url(url)
                 .header("User-Agent", USER_AGENT)
+                .header("Origin", ORIGIN)
                 .header("Pragma", "no-cache")
                 .header("Cache-Control", "no-cache")
-                .header("Accept-Language", "en-US,en;q=0.9");
+                .header("Accept-Language", "en-US,en;q=0.9")
+                .header("Cookie", "muid=" + muid() + ";")
+                .build();
 
-        // 1: Origin primary + Sec-WebSocket-Protocol
-        candidates.add(base
-                .header("Origin", ORIGIN_PRIMARY)
-                .header("Referer", "https://www.bing.com/")
-                .header("Sec-WebSocket-Protocol", "ms-edge-speech")
-                .build());
+        final ByteArrayOutputStream audio = new ByteArrayOutputStream(64 * 1024);
+        final CountDownLatch done = new CountDownLatch(1);
+        final AtomicBoolean turnEnded = new AtomicBoolean(false);
+        final AtomicReference<String> failure = new AtomicReference<>();
+        final String config = "Content-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n"
+                + "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},\"outputFormat\":\"" + OUTPUT_FORMAT + "\"}}}}";
+        final String body = "X-RequestId:" + requestId + "\r\nContent-Type:application/ssml+xml\r\nPath:ssml\r\n\r\n" + ssml(text, voice, rate, pitch);
 
-        // 2: Origin primary, no Sec-WebSocket-Protocol
-        candidates.add(base
-                .header("Origin", ORIGIN_PRIMARY)
-                .header("Referer", "https://www.bing.com/")
-                .removeHeader("Sec-WebSocket-Protocol")
-                .build());
+        WebSocket ws = client().newWebSocket(request, new WebSocketListener() {
+            @Override
+            public void onOpen(WebSocket webSocket, Response response) {
+                webSocket.send(config);
+                webSocket.send(body);
+            }
 
-        // 3: Origin alt, no Sec-WebSocket-Protocol
-        candidates.add(base
-                .header("Origin", ORIGIN_ALT)
-                .header("Referer", "https://bing.com/")
-                .removeHeader("Sec-WebSocket-Protocol")
-                .build());
-
-        IOException lastException = null;
-        for (int attempt = 0; attempt < candidates.size(); attempt++) {
-            Request request = candidates.get(attempt);
-            Log.d(TAG, "Attempt " + (attempt + 1) + " connecting with Origin=" + request.header("Origin")
-                    + " Sec-WebSocket-Protocol=" + request.header("Sec-WebSocket-Protocol"));
-
-            final ByteArrayOutputStream audio = new ByteArrayOutputStream(64 * 1024);
-            final CountDownLatch done = new CountDownLatch(1);
-            final AtomicBoolean turnEnded = new AtomicBoolean(false);
-            final AtomicReference<String> failure = new AtomicReference<>();
-
-            final String config = "Content-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n"
-                    + "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},\"outputFormat\":\"" + OUTPUT_FORMAT + "\"} }} }";
-            final String body = "X-RequestId:" + requestId + "\r\nContent-Type:application/ssml+xml\r\nPath:ssml\r\n\r\n" + ssml(text, voice, rate, pitch);
-
-            WebSocket ws = client().newWebSocket(request, new WebSocketListener() {
-                @Override
-                public void onOpen(WebSocket webSocket, Response response) {
-                    Log.d(TAG, "WebSocket open (attempt " + (attempt + 1) + ") response=" + (response != null ? response.code() : -1));
-                    webSocket.send(config);
-                    webSocket.send(body);
-                }
-
-                @Override
-                public void onMessage(WebSocket webSocket, String message) {
-                    if (message.contains("Path:turn.end")) {
-                        turnEnded.set(true);
-                        done.countDown();
-                        webSocket.close(1000, null);
-                    }
-                }
-
-                @Override
-                public void onMessage(WebSocket webSocket, ByteString bytes) {
-                    if (bytes.size() < 2) return;
-                    int headerLength = ((bytes.getByte(0) & 0xFF) << 8) | (bytes.getByte(1) & 0xFF);
-                    if (2 + headerLength > bytes.size()) return;
-                    String header = bytes.substring(2, 2 + headerLength).utf8();
-                    if (header.contains("Path:audio")) {
-                        byte[] data = bytes.substring(2 + headerLength).toByteArray();
-                        synchronized (audio) {
-                            try {
-                                audio.write(data, 0, data.length);
-                            } catch (IOException e) {
-                                // ignore write errors here
-                            }
-                        }
-                    }
-                }
-
-                @Override
-                public void onClosing(WebSocket webSocket, int code, String reason) {
+            @Override
+            public void onMessage(WebSocket webSocket, String message) {
+                if (message.contains("Path:turn.end")) {
+                    turnEnded.set(true);
+                    done.countDown();
                     webSocket.close(1000, null);
                 }
+            }
 
-                @Override
-                public void onClosed(WebSocket webSocket, int code, String reason) {
-                    done.countDown();
-                }
-
-                @Override
-                public void onFailure(WebSocket webSocket, Throwable t, Response response) {
-                    if (!turnEnded.get()) {
-                        String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
-                        if (response != null) {
-                            msg = "HTTP " + response.code() + " — " + msg;
-                            try {
-                                String headers = response.headers().toString();
-                                msg += "\nHeaders:\n" + headers;
-                                if (response.body() != null) {
-                                    String bodyStr = response.body().string();
-                                    msg += "\nBody:\n" + bodyStr;
-                                }
-                            } catch (Exception ex) {
-                                // ignore
-                            }
-                        }
-                        Log.e(TAG, "WebSocket failure (attempt " + (attempt + 1) + "): " + msg, t);
-                        failure.set(msg);
-                    }
-                    done.countDown();
-                }
-            });
-
-            try {
-                // تقسیم timeout بین تلاش‌ها تا کل زمان بیش از timeoutMs نشود
-                long perAttemptTimeout = Math.max(2000, timeoutMs / candidates.size());
-                if (!done.await(perAttemptTimeout, TimeUnit.MILLISECONDS)) {
-                    ws.cancel();
-                    lastException = new IOException("Timeout waiting for response (attempt " + (attempt + 1) + ")");
-                    Log.w(TAG, lastException.getMessage());
-                } else if (failure.get() != null) {
-                    lastException = new IOException(failure.get());
-                    Log.w(TAG, "Attempt " + (attempt + 1) + " failed: " + lastException.getMessage());
-                } else if (!turnEnded.get()) {
-                    lastException = new IOException("Connection closed before completion (attempt " + (attempt + 1) + ")");
-                    Log.w(TAG, lastException.getMessage());
-                } else {
-                    // موفقیت
+            @Override
+            public void onMessage(WebSocket webSocket, ByteString bytes) {
+                if (bytes.size() < 2) return;
+                int headerLength = ((bytes.getByte(0) & 0xFF) << 8) | (bytes.getByte(1) & 0xFF);
+                if (2 + headerLength > bytes.size()) return;
+                String header = bytes.substring(2, 2 + headerLength).utf8();
+                if (header.contains("Path:audio")) {
+                    byte[] data = bytes.substring(2 + headerLength).toByteArray();
                     synchronized (audio) {
-                        if (audio.size() == 0) {
-                            lastException = new IOException("Engine returned no audio (attempt " + (attempt + 1) + ")");
-                            Log.w(TAG, lastException.getMessage());
-                        } else {
-                            return audio.toByteArray();
-                        }
+                        audio.write(data, 0, data.length);
                     }
                 }
-            } catch (InterruptedException e) {
-                ws.cancel();
-                Thread.currentThread().interrupt();
-                throw new IOException("interrupted");
             }
 
-            // اگر این تلاش با کد 403 خاصی شکست خورده بود، ادامه می‌دهیم تا fallback بعدی را امتحان کنیم
-            if (lastException != null) {
-                Log.i(TAG, "Attempt " + (attempt + 1) + " finished with error: " + lastException.getMessage());
+            @Override
+            public void onClosing(WebSocket webSocket, int code, String reason) {
+                webSocket.close(1000, null);
             }
+
+            @Override
+            public void onClosed(WebSocket webSocket, int code, String reason) {
+                done.countDown();
+            }
+
+            @Override
+            public void onFailure(WebSocket webSocket, Throwable t, Response response) {
+                if (!turnEnded.get()) {
+                    String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                    if (response != null) {
+                        msg = "HTTP " + response.code() + " — " + msg;
+                        if (response.code() == 403) adjustSkew(response);
+                    }
+                    failure.set(msg);
+                }
+                done.countDown();
+            }
+        });
+
+        try {
+            if (!done.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                ws.cancel();
+                throw new IOException("زمان انتظار برای دریافت صدا تمام شد.");
+            }
+        } catch (InterruptedException e) {
+            ws.cancel();
+            Thread.currentThread().interrupt();
+            throw new IOException("interrupted");
         }
 
-        // اگر به این‌جا رسیدیم همه تلاش‌ها شکست خورد
-        throw new IOException("Edge TTS failed: " + (lastException != null ? lastException.getMessage() : "unknown reason"));
+        if (failure.get() != null) throw new IOException(failure.get());
+        if (!turnEnded.get()) throw new IOException("اتصال پیش از پایان تبدیل بسته شد.");
+        synchronized (audio) {
+            if (audio.size() == 0) throw new IOException("موتور صدا پاسخی برنگرداند.");
+            return audio.toByteArray();
+        }
     }
 
     /** متن بلند را قطعه‌قطعه تبدیل می‌کند و MP3 یکپارچه برمی‌گرداند (برای ذخیرهٔ فایل). */
