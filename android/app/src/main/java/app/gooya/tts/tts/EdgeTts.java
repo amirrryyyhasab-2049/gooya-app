@@ -2,9 +2,6 @@ package app.gooya.tts.tts;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Date;
@@ -32,7 +29,7 @@ public final class EdgeTts {
 
     private static final String TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
     private static final String WSS_URL = "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1";
-    private static final String CHROMIUM_VERSION = "143.0.3650.96";
+    private static final String CHROMIUM_VERSION = "143.0.3650.75";
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0";
     private static final String ORIGIN = "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold";
     private static final String OUTPUT_FORMAT = "audio-24khz-48kbitrate-mono-mp3";
@@ -60,20 +57,9 @@ public final class EdgeTts {
         return client;
     }
 
+    /** توکن نسخهٔ ۲ (از اکتبر ۲۰۲۶ اجباری است؛ نسخهٔ ۱ خطای ۴۰۳ می‌دهد). */
     static String secMsGec() {
-        long ticks = System.currentTimeMillis() / 1000L + clockSkewSeconds + 11644473600L;
-        ticks -= ticks % 300;
-        long windowsTicks = ticks * 10_000_000L;
-        String input = windowsTicks + TOKEN;
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] hash = md.digest(input.getBytes(StandardCharsets.US_ASCII));
-            StringBuilder sb = new StringBuilder(64);
-            for (byte b : hash) sb.append(String.format("%02X", b));
-            return sb.toString();
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return SecMsGec.generate(System.currentTimeMillis() / 1000L + clockSkewSeconds);
     }
 
     private static String uuid() {
@@ -140,7 +126,7 @@ public final class EdgeTts {
     private static byte[] synthesizeOnce(String text, String voice, String rate, String pitch, long timeoutMs) throws IOException {
         final String requestId = uuid();
         String url = WSS_URL + "?TrustedClientToken=" + TOKEN + "&Sec-MS-GEC=" + secMsGec()
-                + "&Sec-MS-GEC-Version=1-" + CHROMIUM_VERSION + "&ConnectionId=" + uuid();
+                + "&Sec-MS-GEC-Version=2-" + CHROMIUM_VERSION + "&ConnectionId=" + uuid();
         Request request = new Request.Builder()
                 .url(url)
                 .header("User-Agent", USER_AGENT)
