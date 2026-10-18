@@ -11,7 +11,8 @@
 
 ## نصب فایل آماده (بدون هیچ ابزاری)
 
-فایل ساخته‌شده: **`Gooya.apk`**
+فایل ساخته‌شده: **`public/downloads/gooya.apk`**
+(وقتی وب‌اپ در حال اجراست از آدرس `/downloads/gooya.apk` یا صفحهٔ «نصب روی موبایل» قابل دانلود است.)
 
 ۱. فایل را به گوشی منتقل کنید (دانلود مستقیم، تلگرام، کابل…).
 ۲. روی آن بزنید؛ اگر پرسید، «نصب از منابع ناشناس» را برای همان برنامه اجازه دهید.
@@ -23,18 +24,18 @@
 ۱. [Android Studio](https://developer.android.com/studio) را نصب کنید.
 ۲. **Open** → پوشهٔ `android/` را انتخاب کنید و صبر کنید تا Gradle Sync تمام شود (بار اول چند دقیقه).
 ۳. منوی **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-۴. خروجی: `android/app/build/outputs/apk/release/app-release.apk`
+۴. خروجی: `android/app/build/outputs/apk/debug/app-debug.apk`
 
 ### روش ۲: خط فرمان (JDK 17 + Android SDK)
 ```bash
 cd android
-./gradlew assembleRelease        # ویندوز: gradlew.bat assembleRelease
-# خروجی: app/build/outputs/apk/release/app-release.apk
+./gradlew assembleDebug        # ویندوز: gradlew.bat assembleDebug
+# خروجی: app/build/outputs/apk/debug/app-debug.apk
 ```
 اگر Android SDK در مسیر پیش‌فرض نیست، فایل `android/local.properties` را با `sdk.dir=/path/to/sdk` بسازید.
 
 ### روش ۳: ساخت در ابر با GitHub Actions (بدون نصب چیزی)
-پروژه را روی یک مخزن GitHub (حتی خصوصی) push کنید؛ گردش‌کار `.github/workflows/android-apk.yml` خودکار اجرا می‌شود و فایل APK در Artifactها به نام `Gooya` ذخیره می‌شود.
+پروژه را روی یک مخزن GitHub (حتی خصوصی) push کنید؛ گردش‌کار `.github/workflows/android-apk.yml` خودکار اجرا می‌شود و فایل APK در بخش **Actions → آخرین اجرا → Artifacts** قابل دانلود است.
 
 ## ساختار کد
 ```
@@ -55,7 +56,7 @@ android/app/src/main/java/app/gooya/tts/
   tts/Personas.java        ۸ گوینده و تبدیل تنظیمات به پارامترهای موتور
   tts/Lexicon.java         بارگذاری واژه‌نامه (res/raw/lexicon.txt) و جدول فعل‌ها
 ```
-واژه‌نامهٔ `res/raw/lexicon.txt` و جدول فعل‌ها از همان منبع نسخهٔ وب (`src/lib/tts/lexicon.ts`) تولید شده‌اند تا هر دو نسخه یکسان بمانند.
+واژه‌نامهٔ `res/raw/lexicon.txt` و جدول فعل‌ها از همان منبع نسخهٔ وب (`src/lib/tts/lexicon.ts`) تولید شده‌اند تا هر دو نسخه یکسان تلفظ کنند.
 
 ## نکته دربارهٔ صدای آفلاین
-موتور گفتار گوگل روی اندروید **زبان فارسی ندارد**؛ بنابراین حالت «صدای دستگاه» فقط وقتی کار می‌کند که یک موتور فارسی روی گوشی نصب باشد.
+موتور گفتار گوگل روی اندروید **زبان فارسی ندارد**؛ بنابراین حالت «صدای دستگاه» فقط وقتی کار می‌کند که یک موتور گفتار فارسی نصب و در تنظیمات گوشی انتخاب شده باشد. حالت پیش‌فرض اپ، موتور نیورال آنلاین است که همیشه با کیفیت بالا کار می‌کند.
