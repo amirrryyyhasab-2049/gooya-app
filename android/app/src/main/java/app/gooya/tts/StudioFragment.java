@@ -36,7 +36,6 @@ import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.slider.Slider;
 import com.google.android.material.textfield.TextInputEditText;
 
@@ -78,7 +77,11 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     private MaterialButtonToggleGroup engineGroup;
     private Slider sliderRate, sliderPitch, sliderPause;
     private MaterialButton btnPlay, btnStop, btnDownload, btnStrip;
-    private LinearProgressIndicator progress;
+    private Slider progress;
+    /** کاربر دارد نوار را می‌کشد */
+    private boolean seeking;
+    /** بعد از رها کردن نوار، تا رسیدن قطعهٔ تازه نوار به صفر برنگردد */
+    private boolean keepProgress;
 
     private SpeechEngine engine;
     private Prefs prefs;
@@ -133,7 +136,7 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
         btnDownload = v.findViewById(R.id.btn_download);
         btnStrip = v.findViewById(R.id.btn_strip);
         progress = v.findViewById(R.id.progress);
-        progress.setMax(100);
+        setupSeekBar();
 
         // متن اولیه: آرگومان (از لیست متن‌ها/تاریخچه) یا پیش‌نویس
         Bundle args = getArguments();
@@ -317,7 +320,7 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
             case IDLE:
                 btnPlay.setIconResource(R.drawable.ic_play);
                 playerStatus.setText(R.string.status_idle);
-                progress.setProgressCompat(0, true);
+                if (!keepProgress) progress.setValue(progress.getValueFrom());
                 break;
             case LOADING:
                 btnPlay.setIconResource(R.drawable.ic_pause);
@@ -381,6 +384,54 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
 
     // ------------------------------------------------------------------ actions
 
+    // ------------------------------------------------------------------ seek bar
+
+    private void setupSeekBar() {
+        progress.setValueFrom(0f);
+        progress.setValueTo(1f);
+        progress.setValue(0f);
+        // قبل از اینکه نوار لمس را پردازش کند، بازه را با تعداد قطعات متن تنظیم می‌کنیم
+        progress.setOnTouchListener((view, event) -> {
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN) prepareSeekRange();
+            return false;
+        });
+        progress.addOnChangeListener((slider, value, fromUser) -> {
+            if (!fromUser) return;
+            int total = (int) slider.getValueTo() + 1;
+            playerStatus.setText(String.format(Locale.getDefault(), "رفتن به قطعهٔ %s از %s",
+                    Segmenter.faNum((int) value + 1), Segmenter.faNum(total)));
+        });
+        progress.addOnSliderTouchListener(new Slider.OnSliderTouchListener() {
+            @Override
+            public void onStartTrackingTouch(@NonNull Slider slider) {
+                seeking = true;
+            }
+
+            @Override
+            public void onStopTrackingTouch(@NonNull Slider slider) {
+                seeking = false;
+                keepProgress = true;
+                startPlayback((int) slider.getValue());
+            }
+        });
+    }
+
+    private void prepareSeekRange() {
+        int total = segments == null ? 0 : segments.size();
+        if (status == SpeechEngine.Status.IDLE || total == 0) {
+            String t = text().trim();
+            total = t.isEmpty() ? 0 : Segmenter.segment(t, 1.0).size();
+        }
+        setSeekRange(total);
+    }
+
+    private void setSeekRange(int total) {
+        float to = total > 1 ? total - 1 : 1f;
+        float value = Math.min(Math.max(progress.getValue(), 0f), to);
+        progress.setValueTo(to);
+        progress.setValue(Math.round(value));
+    }
+
     private void startPlayback(int startIndex) {
         String t = text().trim();
         if (t.isEmpty()) {
@@ -391,6 +442,12 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
         playerError.setVisibility(View.GONE);
         Persona p = settings.persona();
         segments = Segmenter.segment(t, settings.pauseScale * p.pauseScale);
+        if (segments.isEmpty()) {
+            keepProgress = false;
+            toast("متنی برای خواندن پیدا نشد.");
+            return;
+        }
+        startIndex = Math.max(0, Math.min(startIndex, segments.size() - 1));
         currentIndex = startIndex;
         renderReader();
         engine.play(segments, settings, startIndex);
@@ -563,7 +620,11 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     public void onSegment(int index, int total) {
         if (getView() == null) return;
         currentIndex = index;
-        progress.setProgressCompat(total == 0 ? 0 : (int) Math.round(((index + 1) * 100.0) / total), true);
+        keepProgress = false;
+        if (!seeking) {
+            setSeekRange(total);
+            progress.setValue(Math.max(0f, Math.min(index, progress.getValueTo())));
+        }
         applyStatusUi();
         renderReader();
     }
@@ -576,6 +637,7 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     @Override
     public void onError(String message) {
         if (getView() == null) return;
+        keepProgress = false;
         playerError.setText("⚠️ " + message);
         playerError.setVisibility(View.VISIBLE);
     }
