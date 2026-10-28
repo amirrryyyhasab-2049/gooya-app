@@ -166,13 +166,16 @@ public final class SpeechEngine {
     /** باز کردن مستقیم: کل متن را به بایت‌های MP3 تبدیل می‌کند (برای ذخیره/اشتراک) */
     public static byte[] renderMp3(String text, VoiceSettings settings) throws IOException {
         Persona p = settings.persona();
-        return EdgeTts.synthesizeLong(Diacritizer.prepareForEngine(text), p.neuralVoice,
+        String spoken = Diacritizer.prepareForEngine(text);
+        if (spoken.isEmpty()) throw new IOException("متن قابل‌خواندنی وجود ندارد.");
+        return EdgeTts.synthesizeLong(spoken, p.neuralVoice,
                 Personas.neuralRate(p, settings.rate), Personas.neuralPitch(p, settings.pitch), 45_000);
     }
 
     // ---------------------------------------------------------------- online engine
 
     private volatile boolean currentOnline = true;
+    private volatile boolean deviceErrorNoticed = false;
 
     private String cacheKey(Segment seg, VoiceSettings s) {
         Persona p = s.persona();
@@ -191,6 +194,7 @@ public final class SpeechEngine {
     }
 
     private void prefetch(final Segment seg, final VoiceSettings s) {
+        if (Diacritizer.prepareForEngine(seg.text).isEmpty()) return;
         final String key = cacheKey(seg, s);
         synchronized (inFlight) {
             if (cache.get(key) != null || inFlight.contains(key)) return;
@@ -214,19 +218,42 @@ public final class SpeechEngine {
         long started = System.currentTimeMillis();
         int total = segments.size();
 
+        int consecutiveFailures = 0;
+        boolean skippedNoticeShown = false;
         for (int i = Math.max(0, startIndex); i < total; i++) {
             if (!alive(gen)) return;
             waitWhilePaused(gen);
             if (!alive(gen)) return;
             Segment seg = segments.get(i);
             postSegment(i, total);
+
+            // قطعهٔ خالی یا فقط‌علامت: رد می‌شویم و بقیهٔ متن خوانده می‌شود
+            if (Diacritizer.prepareForEngine(seg.text).isEmpty()) {
+                sleepPause(Math.min(seg.pauseAfter, 250), gen);
+                continue;
+            }
             for (int j = i + 1; j <= i + 2 && j < total; j++) prefetch(segments.get(j), settings);
 
             byte[] mp3;
             try {
                 mp3 = fetchWithRetry(seg, settings);
+                consecutiveFailures = 0;
             } catch (IOException e) {
                 if (!alive(gen)) return;
+                String m = e.getMessage() == null ? "" : e.getMessage();
+                boolean connectionProblem = m.contains("403") || m.contains("Unable to resolve host")
+                        || m.contains("Failed to connect") || m.contains("timeout") || m.contains("Network")
+                        || m.contains("زمان انتظار");
+                consecutiveFailures++;
+                if (!connectionProblem && consecutiveFailures < 3) {
+                    // فقط همین قطعه مشکل دارد؛ ردش می‌کنیم و ادامه می‌دهیم
+                    if (!skippedNoticeShown) {
+                        skippedNoticeShown = true;
+                        notice("یک بخش قابل‌خواندن نبود و رد شد.");
+                    }
+                    sleepPause(Math.min(seg.pauseAfter, 250), gen);
+                    continue;
+                }
                 if (hasDeviceVoice()) {
                     notice("موتور آنلاین در دسترس نبود؛ ادامه با صدای دستگاه.");
                     runDevice(gen, segments, settings, i);
@@ -245,9 +272,12 @@ public final class SpeechEngine {
                 playBytes(mp3, gen, i);
             } catch (Exception e) {
                 if (!alive(gen)) return;
-                error("پخش صدا ممکن نشد: " + e.getMessage());
-                finishIdle();
-                return;
+                // فایل صوتی همین قطعه خراب بود؛ از آن عبور می‌کنیم
+                cache.remove(cacheKey(seg, settings));
+                if (!skippedNoticeShown) {
+                    skippedNoticeShown = true;
+                    notice("یک بخش پخش نشد و رد شد.");
+                }
             }
             if (!alive(gen)) return;
             sleepPause(seg.pauseAfter, gen);
@@ -395,6 +425,7 @@ public final class SpeechEngine {
         tts.setSpeechRate(Personas.deviceRate(p, settings.rate));
         tts.setPitch(Personas.devicePitch(p, settings.pitch));
 
+        deviceErrorNoticed = false;
         deviceSegments = segments;
         deviceSettings = settings;
         deviceGeneration = gen;
@@ -405,9 +436,11 @@ public final class SpeechEngine {
         boolean first = true;
         for (int i = deviceIndex; i < total; i++) {
             Segment seg = segments.get(i);
+            String spoken = Diacritizer.prepareForEngine(seg.text);
+            if (spoken.isEmpty()) continue; // قطعهٔ خالی یا فقط‌علامت
             Bundle params = new Bundle();
             params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1f);
-            tts.speak(Diacritizer.prepareForEngine(seg.text), first ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, params, "seg-" + gen + "-" + i);
+            tts.speak(spoken, first ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, params, "seg-" + gen + "-" + i);
             first = false;
             if (seg.pauseAfter > 0) {
                 tts.playSilentUtterance(seg.pauseAfter, TextToSpeech.QUEUE_ADD, "pause-" + gen + "-" + i);
@@ -466,10 +499,11 @@ public final class SpeechEngine {
         if (id == null || !id.startsWith("seg-")) return;
         int gen = Integer.parseInt(id.split("-")[1]);
         if (gen != deviceGeneration || !alive(gen)) return;
-        generation.incrementAndGet();
-        deviceSegments = null;
-        finishIdle();
-        error("موتور گفتار دستگاه هنگام خواندن خطا داد.");
+        // خطای یک قطعه کل پخش را متوقف نمی‌کند؛ صف خودش سراغ قطعهٔ بعد می‌رود
+        if (!deviceErrorNoticed) {
+            deviceErrorNoticed = true;
+            notice("یک بخش خوانده نشد و رد شد.");
+        }
     }
 
     // ---------------------------------------------------------------- helpers

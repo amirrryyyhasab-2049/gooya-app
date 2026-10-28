@@ -112,12 +112,14 @@ public final class Diacritizer {
     /** متن را برای ارسال به موتور گفتار آماده می‌کند */
     public static String prepareForEngine(String text) {
         if (text == null) return "";
-        return normalize(text)
+        String cleaned = normalize(text)
                 .replaceAll("[\\u200B\\uFEFF]", "") // Remove invisible formatting chars
                 .replaceAll("[«»“”\"'‹›`‟]", " ")   // Convert all quote types to spaces to prevent TTS crash
                 .replace("\u2026", "...")
                 .replaceAll(" {2,}", " ")           // Collapse multiple consecutive spaces
                 .trim();
+        // نمادها (٪ @ $ * + = و ...) به کلمه تبدیل می‌شوند و علائم بی‌ربط حذف؛ اگر چیزی نماند، "" برمی‌گردد
+        return SpeechText.speakable(cleaned);
     }
 
     public Result diacritize(String input, Map<String, String> userDictionary) {
