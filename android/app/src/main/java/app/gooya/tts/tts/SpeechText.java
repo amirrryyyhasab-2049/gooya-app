@@ -19,10 +19,12 @@ public final class SpeechText {
     private static final Pattern BIDI = Pattern.compile("[\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069\\u200B\\uFEFF]");
     private static final Pattern EMPTY_BRACKETS = Pattern.compile("[(\\[{（【][^\\p{L}\\p{N}]*[)\\]}）】]");
     private static final Pattern PERCENT = Pattern.compile("\\s*[%٪]");
-    private static final Pattern DOLLAR_PREFIX = Pattern.compile("\\$\\s*(\\p{N}[\\p{N}٬,.٫]*)");
-    private static final Pattern DOLLAR_SUFFIX = Pattern.compile("(\\p{N})\\s*\\$");
     private static final Pattern EURO_PREFIX = Pattern.compile("€\\s*(\\p{N}[\\p{N}٬,.٫]*)");
     private static final Pattern EURO_SUFFIX = Pattern.compile("(\\p{N})\\s*€");
+    private static final Pattern C_PLUS = Pattern.compile("(?<![\\p{L}\\p{N}])C(?=\\+\\+)");
+    private static final Pattern C_SHARP = Pattern.compile("(?<![\\p{L}\\p{N}])C#");
+    private static final Pattern TRAILING_PLUS = Pattern.compile("(?<=[\\p{L}\\p{N}])\\+{1,3}(?![\\p{L}\\p{N}(+])");
+    private static final Pattern LATIN_WORDS = Pattern.compile("(?<![\\p{L}\\p{N}])(pro|max|ultra|plus|mini|lite)(?![\\p{L}\\p{N}])", Pattern.CASE_INSENSITIVE);
     private static final Pattern MULTIPLY = Pattern.compile("(?<=" + OPERAND_BEFORE + ")\\s*[*×✕✖]\\s*(?=" + OPERAND_AFTER + ")");
     private static final Pattern PLUS = Pattern.compile("(?<=" + OPERAND_BEFORE + ")\\s*\\+\\s*(?=" + OPERAND_AFTER + ")");
     private static final Pattern LEADING_PLUS = Pattern.compile("(?<![\\p{L}\\p{N})+])\\+(?=\\p{N})");
@@ -42,6 +44,39 @@ public final class SpeechText {
     private static final Pattern MANY_SPACES = Pattern.compile("[ \\t]{2,}");
     private static final Pattern HAS_SPEAKABLE = Pattern.compile("[\\p{L}\\p{N}]");
 
+    /** هر + چسبیده به آخر یک کلمه («pro+»، «C++») به «پلاس» تبدیل می‌شود. */
+    private static String replaceTrailingPlus(String s) {
+        java.util.regex.Matcher m = TRAILING_PLUS.matcher(s);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            StringBuilder r = new StringBuilder();
+            for (int i = 0; i < m.group().length(); i++) r.append(" پلاس");
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(r.toString() + " "));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    /** کلمات لاتین رایج در نام گوشی و محصول (Pro، Max، Ultra ...) فارسی خوانده می‌شوند. */
+    private static String replaceLatinWords(String s) {
+        java.util.regex.Matcher m = LATIN_WORDS.matcher(s);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            String w;
+            switch (m.group(1).toLowerCase(java.util.Locale.ROOT)) {
+                case "pro": w = "پرو"; break;
+                case "max": w = "مکس"; break;
+                case "ultra": w = "اولترا"; break;
+                case "plus": w = "پلاس"; break;
+                case "mini": w = "مینی"; break;
+                default: w = "لایت"; break;
+            }
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(w));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
     public static boolean hasSpeakable(String s) {
         return s != null && HAS_SPEAKABLE.matcher(s).find();
     }
@@ -56,15 +91,19 @@ public final class SpeechText {
 
         // ٪ و ارزها (قبل از حذف نمادها)
         s = PERCENT.matcher(s).replaceAll(" درصد ");
-        s = DOLLAR_PREFIX.matcher(s).replaceAll("$1 دلار ");
-        s = DOLLAR_SUFFIX.matcher(s).replaceAll("$1 دلار ");
-        s = s.replace("$", " دلار ");
+        // علامت $ خوانده نمی‌شود (معمولاً کنارش «دلار» هم نوشته می‌شود)؛ در مرحلهٔ حذف علائم پاک می‌شود
         s = EURO_PREFIX.matcher(s).replaceAll("$1 یورو ");
         s = EURO_SUFFIX.matcher(s).replaceAll("$1 یورو ");
         s = s.replace("€", " یورو ").replace("£", " پوند ");
 
         // @
-        s = s.replace("@", " اَت ");
+        s = s.replace("@", " اَت ساین ");
+
+        // C++ ، C# ، «10 pro+» و مانند آن
+        s = C_PLUS.matcher(s).replaceAll("سی");
+        s = C_SHARP.matcher(s).replaceAll("سی شارپ ");
+        s = replaceTrailingPlus(s);
+        s = replaceLatinWords(s);
 
         // عملگرهای ریاضی (فقط وقتی بین دو چیز قابل‌خواندن باشند)
         s = MULTIPLY.matcher(s).replaceAll(" ضربدر ");
