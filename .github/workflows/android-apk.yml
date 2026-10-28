@@ -45,6 +45,10 @@ jobs:
       run: |
         cp android/app/build/outputs/apk/release/app-release.apk Gooya.apk
 
+    - name: Show signing fingerprint (must be identical in every build)
+      run: |
+        keytool -printcert -jarfile Gooya.apk | grep -E "Owner|SHA256" || true
+
     - name: Upload APK Artifact
       uses: actions/upload-artifact@v4
       with:
