@@ -1,84 +1,90 @@
 name: Build iOS IPA (unsigned)
 
 on:
-  workflow_dispatch:
-    inputs:
-      app_url:
-        description: "آدرس https وب‌اپ منتشرشده (مثلاً https://gooya.vercel.app)"
-        required: true
-        type: string
-      bundle_id:
-        description: "شناسهٔ یکتای اپ (حروف کوچک، مثلاً com.amiryhas.gooya)"
-        required: true
-        default: "com.amiryhas.gooya"
-        type: string
+  workflow_dispatch:  # فقط دستی اجرا میشه — تا خودت نخوای کاری نمیکنه
 
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 40
-
-    env:
-      APP_URL: ${{ inputs.app_url }}
-      BUNDLE_ID: ${{ inputs.bundle_id }}
+    timeout-minutes: 30
 
     steps:
-    - name: Set up Node
-      uses: actions/setup-node@v5
-      with:
-        node-version: "22"
+      - name: دریافت کد پروژه
+        uses: actions/checkout@v6
 
-    - name: Create Capacitor iOS shell (does not touch your repo)
-      run: |
-        mkdir ios-shell && cd ios-shell
-        npm init -y
-        npm install @capacitor/core @capacitor/cli @capacitor/ios
-        mkdir www
-        echo '<!doctype html><html lang="fa"><meta charset="utf-8"><title>Gooya</title><body>Gooya</body></html>' > www/index.html
-        cat > capacitor.config.json <<JSON
-        {
-          "appId": "$BUNDLE_ID",
-          "appName": "Gooya",
-          "webDir": "www",
-          "server": { "url": "$APP_URL" }
-        }
-        JSON
-        npx cap add ios
-        npx cap sync ios
+      - name: تنظیم Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: ''  # package-lock نداریم، کش نمی‌کنیم
 
-    - name: Build iOS app (no signing)
-      working-directory: ios-shell/ios/App
-      run: |
-        if [ -d "App.xcworkspace" ]; then
-          TARGET="-workspace App.xcworkspace"
-        else
-          TARGET="-project App.xcodeproj"
-        fi
-        xcodebuild $TARGET \
-          -scheme App \
-          -configuration Release \
-          -sdk iphoneos \
-          -destination 'generic/platform=iOS' \
-          -derivedDataPath build \
-          CODE_SIGNING_ALLOWED=NO \
-          CODE_SIGNING_REQUIRED=NO \
-          CODE_SIGN_IDENTITY="" \
-          build
+      - name: نصب وابستگی‌ها
+        run: npm install
 
-    - name: Package unsigned IPA
-      run: |
-        APP_PATH=$(find ios-shell/ios/App/build/Build/Products/Release-iphoneos -name "App.app" -type d | head -1)
-        if [ -z "$APP_PATH" ]; then
-          echo "::error::App.app not found"
-          exit 1
-        fi
-        mkdir Payload
-        cp -R "$APP_PATH" Payload/
-        zip -qr Gooya.ipa Payload -x "*.DS_Store"
+      - name: همگام‌سازی Capacitor
+        run: npx cap sync ios
 
-    - name: Upload IPA
-      uses: actions/upload-artifact@v4
-      with:
-        name: Gooya-iOS
-        path: Gooya.ipa
-        if-no-files-found: error
+      - name: بررسی وجود workspace یا project
+        id: check-files
+        run: |
+          if [ -d "ios/App/App.xcworkspace" ]; then
+            echo "WORKSPACE_PATH=ios/App/App.xcworkspace" >> $GITHUB_OUTPUT
+            echo "USE_WORKSPACE=YES" >> $GITHUB_OUTPUT
+          else
+            echo "PROJECT_PATH=ios/App/App.xcodeproj" >> $GITHUB_OUTPUT
+            echo "USE_WORKSPACE=NO" >> $GITHUB_OUTPUT
+          fi
+
+      - name: ساخت اپ آیفون (بدون امضا)
+        working-directory: ios/App
+        run: |
+          if [ "${{ steps.check-files.outputs.USE_WORKSPACE }}" = "YES" ]; then
+            xcodebuild \
+              -workspace App.xcworkspace \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              build
+          else
+            xcodebuild \
+              -project App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              build
+          fi
+
+      - name: بسته‌بندی IPA بدون امضا
+        run: |
+          # پیدا کردن مسیر فایل .app ساخته شده
+          APP_PATH=$(find ios/App/build/Build/Products/Release-iphoneos -name "App.app" -type d | head -1)
+          if [ -z "$APP_PATH" ]; then
+            echo "❌ فایل .app پیدا نشد"
+            exit 1
+          fi
+          echo "✅ پیدا شد: $APP_PATH"
+          
+          # ساخت ساختار استاندارد IPA
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          
+          # فشرده‌سازی و تغییر پسوند
+          zip -qr Gooya.ipa Payload -x "*.DS_Store"
+          echo "✅ Gooya.ipa آماده شد"
+
+      - name: آپلود فایل IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gooya-iOS
+          path: Gooya.ipa
+          if-no-files-found: error
