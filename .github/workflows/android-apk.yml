@@ -34,7 +34,7 @@ jobs:
           gradle-version: '8.5'
           validate-wrappers: false
 
-      # از همان کلید امضای قبلی استفاده می‌کنیم.
+      # بازیابی کلید امضای برنامه
       - name: Restore signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -56,75 +56,40 @@ jobs:
             exit 1
           fi
 
-      # ساخت APK مخصوص گوشی‌های ۶۴ بیتی
-      - name: Build ARM64 APK
+      # ساخت یک APK با پشتیبانی از هر سه معماری
+      - name: Build Gooya APK
         run: |
           cd android
-          gradle assembleArm64Release --no-daemon --stacktrace
 
-      # ساخت APK مخصوص گوشی‌های ۳۲ بیتی
-      - name: Build ARMv7 APK
-        run: |
-          cd android
-          gradle assembleArmv7Release --no-daemon --stacktrace
+          gradle assembleRelease \
+            --no-daemon \
+            --stacktrace
 
-      # ساخت APK مخصوص شبیه‌ساز
-      - name: Build Emulator APK
-        run: |
-          cd android
-          gradle assembleEmulatorRelease --no-daemon --stacktrace
-
-      # مرتب‌سازی خروجی‌ها
-      - name: Prepare APK files
+      # تغییر نام فایل خروجی
+      - name: Rename APK
         run: |
           set -euo pipefail
 
-          mkdir -p release-apks
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
 
-          ARM64_APK=$(find android/app/build/outputs/apk \
-            -type f -name "app-arm64-release.apk" | head -n 1)
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::APK file not found"
+            exit 1
+          fi
 
-          ARMV7_APK=$(find android/app/build/outputs/apk \
-            -type f -name "app-armv7-release.apk" | head -n 1)
+          cp "$APK_PATH" Gooya.apk
 
-          EMULATOR_APK=$(find android/app/build/outputs/apk \
-            -type f -name "app-emulator-release.apk" | head -n 1)
-
-          test -n "$ARM64_APK"
-          test -n "$ARMV7_APK"
-          test -n "$EMULATOR_APK"
-
-          cp "$ARM64_APK" release-apks/Gooya-arm64.apk
-          cp "$ARMV7_APK" release-apks/Gooya-armv7.apk
-          cp "$EMULATOR_APK" release-apks/Gooya-emulator-x86_64.apk
-
-      # نمایش حجم هر خروجی
-      - name: Show APK sizes
+      # بررسی حجم فایل
+      - name: Show APK information
         run: |
-          echo "APK file sizes:"
-          ls -lh release-apks/
+          echo "Gooya APK information:"
+          ls -lh Gooya.apk
+          du -h Gooya.apk
 
-          echo ""
-          du -h release-apks/*.apk
-
-      # بارگذاری هر سه APK
-      - name: Upload ARM64 APK
+      # بارگذاری تنها یک فایل
+      - name: Upload Gooya APK
         uses: actions/upload-artifact@v4
         with:
-          name: Gooya-arm64
-          path: release-apks/Gooya-arm64.apk
-          if-no-files-found: error
-
-      - name: Upload ARMv7 APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Gooya-armv7
-          path: release-apks/Gooya-armv7.apk
-          if-no-files-found: error
-
-      - name: Upload Emulator APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Gooya-emulator-x86_64
-          path: release-apks/Gooya-emulator-x86_64.apk
+          name: Gooya
+          path: Gooya.apk
           if-no-files-found: error
