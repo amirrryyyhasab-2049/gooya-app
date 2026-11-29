@@ -83,6 +83,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         int id = item.getItemId();
         if (id == R.id.nav_studio) {
             openStudio(null);
+        } else if (id == R.id.nav_pdf) {
+            // کتابخانهٔ PDF هنوز ساخته نشده؛ فقط پیام می‌دهیم و آیتم انتخاب‌شده نمی‌شود
+            android.widget.Toast.makeText(this, R.string.pdf_coming_soon, android.widget.Toast.LENGTH_LONG).show();
+            drawer.closeDrawer(GravityCompat.START);
+            return false;
         } else if (id == R.id.nav_texts) {
             show(new TextsFragment(), R.string.title_texts);
         } else if (id == R.id.nav_dictionary) {
