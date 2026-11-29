@@ -1,5 +1,6 @@
 package app.gooya.tts;
 
+import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
@@ -48,6 +49,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import app.gooya.tts.data.DbHelper;
+import app.gooya.tts.pdf.PdfImportController;
 import app.gooya.tts.tts.Diacritizer;
 import app.gooya.tts.tts.Lexicon;
 import app.gooya.tts.tts.Personas;
@@ -84,6 +86,11 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     private boolean keepProgress;
 
     private SpeechEngine engine;
+    /** وارد کردن PDF؛ باید همین‌جا ساخته شود تا فایل‌انتخاب‌کن پیش از STARTED ثبت شود */
+    private final PdfImportController pdfImport = new PdfImportController(this);
+    private View pdfChipRoot, pdfGlow;
+    private boolean pdfChipShown;
+    private ValueAnimator pdfGlowPulse;
     private Prefs prefs;
     private DbHelper db;
     private Diacritizer diacritizer;
@@ -148,10 +155,18 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
             editText.setText(prefs.loadDraft());
         }
 
+        pdfImport.bind(editText);
+        pdfChipRoot = v.findViewById(R.id.pdf_chip_root);
+        pdfGlow = v.findViewById(R.id.pdf_glow);
+        v.findViewById(R.id.pdf_chip).setOnClickListener(x -> pdfImport.pickPdf());
+
         editText.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) { }
             @Override public void onTextChanged(CharSequence s, int st, int b, int c) { }
-            @Override public void afterTextChanged(Editable s) { updateStats(); }
+            @Override public void afterTextChanged(Editable s) {
+                updateStats();
+                updatePdfChip(true);
+            }
         });
 
         DiacriticBar.attach(diacriticBar, editText);
@@ -184,6 +199,7 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
 
         setupPersonaChips();
         setupEngineAndSliders();
+        updatePdfChip(false);
         updateStats();
         updatePlayerHeader();
         applyStatusUi();
@@ -199,6 +215,10 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        pdfImport.release();
+        stopPdfGlow();
+        pdfChipRoot = null;
+        pdfGlow = null;
         if (engine != null) {
             engine.release();
             engine = null;
@@ -272,6 +292,63 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
         float snapped = from + Math.round((v - from) / step) * step;
         snapped = Math.round(snapped * 100f) / 100f;
         return Math.min(to, Math.max(from, snapped));
+    }
+
+    // ------------------------------------------------------------------ گزینهٔ PDF
+
+    /**
+     * گزینهٔ PDF فقط وقتی کادر کاملاً خالی است (با trim) دیده می‌شود. چون Overlay است،
+     * نمایش/مخفی شدنش روی اندازه و چیدمان کادر و صفحه اثری ندارد.
+     */
+    private void updatePdfChip(boolean animate) {
+        if (pdfChipRoot == null || editText == null) return;
+        boolean show = PdfImportController.isBlank(editText.getText());
+        if (show == pdfChipShown && (animate || pdfChipRoot.getVisibility() == (show ? View.VISIBLE : View.GONE))) return;
+        pdfChipShown = show;
+        pdfChipRoot.animate().cancel();
+        if (show) {
+            pdfChipRoot.setVisibility(View.VISIBLE);
+            if (animate) {
+                pdfChipRoot.setAlpha(0f);
+                pdfChipRoot.setScaleX(0.85f);
+                pdfChipRoot.setScaleY(0.85f);
+                pdfChipRoot.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).start();
+            } else {
+                pdfChipRoot.setAlpha(1f);
+                pdfChipRoot.setScaleX(1f);
+                pdfChipRoot.setScaleY(1f);
+            }
+            startPdfGlow();
+        } else {
+            stopPdfGlow();
+            if (animate) {
+                final View root = pdfChipRoot;
+                root.animate().alpha(0f).scaleX(0.85f).scaleY(0.85f).setDuration(180).withEndAction(() -> {
+                    if (!pdfChipShown) root.setVisibility(View.GONE);
+                }).start();
+            } else {
+                pdfChipRoot.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private void startPdfGlow() {
+        if (pdfGlow == null || pdfGlowPulse != null) return;
+        pdfGlowPulse = ValueAnimator.ofFloat(0.5f, 1f);
+        pdfGlowPulse.setDuration(1600);
+        pdfGlowPulse.setRepeatMode(ValueAnimator.REVERSE);
+        pdfGlowPulse.setRepeatCount(ValueAnimator.INFINITE);
+        pdfGlowPulse.addUpdateListener(a -> {
+            if (pdfGlow != null) pdfGlow.setAlpha((float) a.getAnimatedValue());
+        });
+        pdfGlowPulse.start();
+    }
+
+    private void stopPdfGlow() {
+        if (pdfGlowPulse != null) {
+            pdfGlowPulse.cancel();
+            pdfGlowPulse = null;
+        }
     }
 
     // ------------------------------------------------------------------ UI helpers
