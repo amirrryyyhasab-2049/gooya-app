@@ -20,4 +20,8 @@
     <color name="highlight">#C7D2FE</color>
     <color name="white">#FFFFFF</color>
     <color name="ic_launcher_background">#4F46E5</color>
+    <color name="green_600">#16A34A</color>
+    <color name="red_600">#DC2626</color>
+    <color name="violet_300">#C4B5FD</color>
+    <color name="indigo_300">#A5B4FC</color>
 </resources>
