@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- تم تاریک گویا؛ ساختار همان تم روشن است و فقط رنگ‌ها عوض شده‌اند -->
+    <style name="Theme.Gooya" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#818CF8</item>
+        <item name="colorOnPrimary">#1E1B4B</item>
+        <item name="colorPrimaryContainer">#3B3A7A</item>
+        <item name="colorOnPrimaryContainer">#E0E7FF</item>
+        <item name="colorSecondary">#A78BFA</item>
+        <item name="colorOnSecondary">#2E1065</item>
+        <item name="colorSecondaryContainer">#2F2F5C</item>
+        <item name="colorOnSecondaryContainer">#E0E7FF</item>
+        <item name="colorTertiary">#34D399</item>
+        <item name="colorOnTertiary">#022C22</item>
+        <item name="colorSurface">#1A1B2E</item>
+        <item name="colorOnSurface">#EEF0FF</item>
+        <item name="colorSurfaceVariant">#26284A</item>
+        <item name="colorOnSurfaceVariant">#B4B8D6</item>
+        <item name="colorOutline">#565A85</item>
+        <item name="colorOutlineVariant">#34365A</item>
+        <item name="colorOnBackground">#EEF0FF</item>
+        <item name="android:colorBackground">@color/slate_50</item>
+        <item name="android:statusBarColor">@color/indigo_900</item>
+        <item name="android:navigationBarColor">#0F1020</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
+        <item name="android:fontFamily">@font/vazirmatn</item>
+        <item name="fontFamily">@font/vazirmatn</item>
+        <item name="android:textDirection">rtl</item>
+        <item name="android:layoutDirection">rtl</item>
+    </style>
+
+    <!-- کارت‌ها در حالت تاریک: پس‌زمینهٔ صریح تا با پالت هماهنگ بماند -->
+    <style name="Widget.Gooya.Card" parent="Widget.Material3.CardView.Elevated">
+        <item name="cardCornerRadius">20dp</item>
+        <item name="cardElevation">1dp</item>
+        <item name="contentPadding">16dp</item>
+        <item name="cardBackgroundColor">#1A1B2E</item>
+        <item name="android:layout_marginBottom">14dp</item>
+    </style>
+</resources>
