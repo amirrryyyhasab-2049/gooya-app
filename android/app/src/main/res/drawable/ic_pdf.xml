@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <!-- درخشش نئونی ظریف -->
+    <path android:pathData="M18,6 H38 L50,18 V54 A4,4 0 0 1 46,58 H18 A4,4 0 0 1 14,54 V10 A4,4 0 0 1 18,6 Z"
+        android:fillColor="#00000000" android:strokeColor="#557C3AED" android:strokeWidth="5" />
+    <path android:pathData="M18,6 H38 L50,18 V54 A4,4 0 0 1 46,58 H18 A4,4 0 0 1 14,54 V10 A4,4 0 0 1 18,6 Z"
+        android:strokeColor="#C4B5FD" android:strokeWidth="1.5">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="14" android:startY="6" android:endX="50" android:endY="58" android:type="linear">
+                <item android:color="#6366F1" android:offset="0.0" />
+                <item android:color="#7C3AED" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M38,6 V14 A4,4 0 0 0 42,18 H50 Z" android:fillColor="#E0E7FF" />
+    <path android:pathData="M22,26 H42 M22,32 H34" android:strokeColor="#CCFFFFFF" android:strokeWidth="2.5" android:strokeLineCap="round" />
+    <path android:pathData="M21,50 V40 H25 A3,3 0 0 1 25,46 H21 M31,40 H33 A5,5 0 0 1 33,50 H31 Z M40,50 V40 H46 M40,45 H45"
+        android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+</vector>

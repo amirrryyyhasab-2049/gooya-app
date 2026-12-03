@@ -1,0 +1,269 @@
+package app.gooya.tts.tts;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Date;
+import java.util.Random;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.WebSocket;
+import okhttp3.WebSocketListener;
+import okio.ByteString;
+
+/**
+ * کلاینت موتور گفتار نیورال (همان سرویسی که مرورگر Edge برای «خواندن با صدای بلند» استفاده می‌کند).
+ * خروجی: بایت‌های MP3 (24kHz, 48kbps, mono). بدون نیاز به کلید یا سرور واسط.
+ */
+public final class EdgeTts {
+
+    private static final String TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
+    private static final String WSS_URL = "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1";
+    private static final String CHROMIUM_VERSION = "143.0.3650.75";
+    private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0";
+    private static final String ORIGIN = "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold";
+    private static final String OUTPUT_FORMAT = "audio-24khz-48kbitrate-mono-mp3";
+    private static final int CHUNK_CHARS = 1000;
+    private static final Pattern CHUNK_SENTENCE = Pattern.compile("[^.!?؟…\\n]+(?:[.!?؟…]+|\\n+|$)");
+
+    private static volatile OkHttpClient client;
+    /** اختلاف ساعت گوشی با ساعت سرور (ثانیه). با پاسخ ۴۰۳ خودکار تنظیم می‌شود. */
+    private static volatile long clockSkewSeconds = 0;
+
+    private EdgeTts() {}
+
+    private static OkHttpClient client() {
+        if (client == null) {
+            synchronized (EdgeTts.class) {
+                if (client == null) {
+                    client = new OkHttpClient.Builder()
+                            .connectTimeout(15, TimeUnit.SECONDS)
+                            .readTimeout(60, TimeUnit.SECONDS)
+                            .pingInterval(20, TimeUnit.SECONDS)
+                            .build();
+                }
+            }
+        }
+        return client;
+    }
+
+    /** توکن نسخهٔ ۲ (از اکتبر ۲۰۲۶ اجباری است؛ نسخهٔ ۱ خطای ۴۰۳ می‌دهد). */
+    static String secMsGec() {
+        return SecMsGec.generate(System.currentTimeMillis() / 1000L + clockSkewSeconds);
+    }
+
+    private static String uuid() {
+        return UUID.randomUUID().toString().replace("-", "");
+    }
+
+    public static String escapeXml(String text) {
+        StringBuilder sb = new StringBuilder(text.length() + 16);
+        for (char c : text.toCharArray()) {
+            switch (c) {
+                case '&': sb.append("&amp;"); break;
+                case '<': sb.append("&lt;"); break;
+                case '>': sb.append("&gt;"); break;
+                case '"': sb.append("&quot;"); break;
+                case '\'': sb.append("&apos;"); break;
+                default: sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String ssml(String text, String voice, String rate, String pitch) {
+        return "<speak version=\"1.0\" xmlns=\"http://www.w3.org/2001/10/synthesis\" xmlns:mstts=\"https://www.w3.org/2001/mstts\" xml:lang=\"fa-IR\">"
+                + "<voice name=\"" + voice + "\">"
+                + "<prosody pitch=\"" + pitch + "\" rate=\"" + rate + "\" volume=\"100\">"
+                + escapeXml(text)
+                + "</prosody></voice></speak>";
+    }
+
+    /** یک قطعهٔ متن (حداکثر حدود ۱۰۰۰ نویسه) را به MP3 تبدیل می‌کند. */
+    public static byte[] synthesize(String text, String voice, String rate, String pitch, long timeoutMs) throws IOException {
+        try {
+            return synthesizeOnce(text, voice, rate, pitch, timeoutMs);
+        } catch (IOException e) {
+            // ۴۰۳ معمولاً یعنی ساعت گوشی با سرور فرق دارد؛ ساعت را با هدر Date اصلاح و یک بار دوباره امتحان می‌کنیم.
+            String m = e.getMessage() == null ? "" : e.getMessage();
+            if (m.startsWith("HTTP 403") && clockSkewAdjusted) {
+                clockSkewAdjusted = false;
+                return synthesizeOnce(text, voice, rate, pitch, timeoutMs);
+            }
+            throw e;
+        }
+    }
+
+    private static volatile boolean clockSkewAdjusted = false;
+
+    private static String muid() {
+        Random r = new Random();
+        StringBuilder sb = new StringBuilder(32);
+        for (int i = 0; i < 32; i++) sb.append("0123456789ABCDEF".charAt(r.nextInt(16)));
+        return sb.toString();
+    }
+
+    private static void adjustSkew(Response response) {
+        try {
+            Date server = response.headers().getDate("Date");
+            if (server == null) return;
+            long skew = (server.getTime() - System.currentTimeMillis()) / 1000L;
+            clockSkewSeconds = skew;
+            clockSkewAdjusted = true;
+        } catch (Throwable ignored) { }
+    }
+
+    private static byte[] synthesizeOnce(String text, String voice, String rate, String pitch, long timeoutMs) throws IOException {
+        final String requestId = uuid();
+        String url = WSS_URL + "?TrustedClientToken=" + TOKEN + "&Sec-MS-GEC=" + secMsGec()
+                + "&Sec-MS-GEC-Version=2-" + CHROMIUM_VERSION + "&ConnectionId=" + uuid();
+        Request request = new Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .header("Origin", ORIGIN)
+                .header("Pragma", "no-cache")
+                .header("Cache-Control", "no-cache")
+                .header("Accept-Language", "en-US,en;q=0.9")
+                .header("Cookie", "muid=" + muid() + ";")
+                .build();
+
+        final ByteArrayOutputStream audio = new ByteArrayOutputStream(64 * 1024);
+        final CountDownLatch done = new CountDownLatch(1);
+        final AtomicBoolean turnEnded = new AtomicBoolean(false);
+        final AtomicReference<String> failure = new AtomicReference<>();
+        final String config = "Content-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n"
+                + "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"},\"outputFormat\":\"" + OUTPUT_FORMAT + "\"}}}}";
+        final String body = "X-RequestId:" + requestId + "\r\nContent-Type:application/ssml+xml\r\nPath:ssml\r\n\r\n" + ssml(text, voice, rate, pitch);
+
+        WebSocket ws = client().newWebSocket(request, new WebSocketListener() {
+            @Override
+            public void onOpen(WebSocket webSocket, Response response) {
+                webSocket.send(config);
+                webSocket.send(body);
+            }
+
+            @Override
+            public void onMessage(WebSocket webSocket, String message) {
+                if (message.contains("Path:turn.end")) {
+                    turnEnded.set(true);
+                    done.countDown();
+                    webSocket.close(1000, null);
+                }
+            }
+
+            @Override
+            public void onMessage(WebSocket webSocket, ByteString bytes) {
+                if (bytes.size() < 2) return;
+                int headerLength = ((bytes.getByte(0) & 0xFF) << 8) | (bytes.getByte(1) & 0xFF);
+                if (2 + headerLength > bytes.size()) return;
+                String header = bytes.substring(2, 2 + headerLength).utf8();
+                if (header.contains("Path:audio")) {
+                    byte[] data = bytes.substring(2 + headerLength).toByteArray();
+                    synchronized (audio) {
+                        audio.write(data, 0, data.length);
+                    }
+                }
+            }
+
+            @Override
+            public void onClosing(WebSocket webSocket, int code, String reason) {
+                webSocket.close(1000, null);
+            }
+
+            @Override
+            public void onClosed(WebSocket webSocket, int code, String reason) {
+                done.countDown();
+            }
+
+            @Override
+            public void onFailure(WebSocket webSocket, Throwable t, Response response) {
+                if (!turnEnded.get()) {
+                    String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                    if (response != null) {
+                        msg = "HTTP " + response.code() + " — " + msg;
+                        if (response.code() == 403) adjustSkew(response);
+                    }
+                    failure.set(msg);
+                }
+                done.countDown();
+            }
+        });
+
+        try {
+            if (!done.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                ws.cancel();
+                throw new IOException("زمان انتظار برای دریافت صدا تمام شد.");
+            }
+        } catch (InterruptedException e) {
+            ws.cancel();
+            Thread.currentThread().interrupt();
+            throw new IOException("interrupted");
+        }
+
+        if (failure.get() != null) throw new IOException(failure.get());
+        if (!turnEnded.get()) throw new IOException("اتصال پیش از پایان تبدیل بسته شد.");
+        synchronized (audio) {
+            if (audio.size() == 0) throw new IOException("موتور صدا پاسخی برنگرداند.");
+            return audio.toByteArray();
+        }
+    }
+
+    /** متن بلند را قطعه‌قطعه تبدیل می‌کند و MP3 یکپارچه برمی‌گرداند (برای ذخیرهٔ فایل). */
+    public static byte[] synthesizeLong(String text, String voice, String rate, String pitch, long timeoutPerChunkMs) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        for (String chunk : chunk(text)) {
+            IOException last = null;
+            for (int attempt = 0; attempt < 2; attempt++) {
+                try {
+                    byte[] part = synthesize(chunk, voice, rate, pitch, timeoutPerChunkMs);
+                    out.write(part, 0, part.length);
+                    last = null;
+                    break;
+                } catch (IOException e) {
+                    last = e;
+                }
+            }
+            if (last != null) throw last;
+        }
+        return out.toByteArray();
+    }
+
+    static List<String> chunk(String text) {
+        List<String> chunks = new ArrayList<>();
+        if (text.length() <= CHUNK_CHARS) {
+            chunks.add(text);
+            return chunks;
+        }
+        Matcher m = CHUNK_SENTENCE.matcher(text);
+        StringBuilder buffer = new StringBuilder();
+        while (m.find()) {
+            String sentence = m.group();
+            if (buffer.length() + sentence.length() > CHUNK_CHARS && buffer.toString().trim().length() > 0) {
+                chunks.add(buffer.toString().trim());
+                buffer.setLength(0);
+            }
+            buffer.append(sentence);
+        }
+        if (buffer.toString().trim().length() > 0) chunks.add(buffer.toString().trim());
+
+        List<String> result = new ArrayList<>();
+        for (String c : chunks) {
+            if (c.length() <= CHUNK_CHARS * 1.5) {
+                result.add(c);
+            } else {
+                for (int i = 0; i < c.length(); i += CHUNK_CHARS) result.add(c.substring(i, Math.min(c.length(), i + CHUNK_CHARS)));
+            }
+        }
+        return result;
+    }
+}
