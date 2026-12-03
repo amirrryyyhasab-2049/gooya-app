@@ -9,6 +9,7 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -131,7 +132,7 @@ public class TextsFragment extends Fragment {
             h.meta.setText(String.format(Locale.getDefault(), "%s واژه · %s", Segmenter.faNum(doc.wordCount),
                     DateFormat.getDateInstance(DateFormat.MEDIUM, new Locale("fa", "IR")).format(new Date(doc.updatedAt))));
             h.star.setText(doc.favorite ? "★" : "☆");
-            h.star.setTextColor(doc.favorite ? 0xFFF59E0B : 0xFF94A3B8);
+            h.star.setTextColor(ContextCompat.getColor(requireContext(), doc.favorite ? R.color.star_on : R.color.slate_400));
             h.star.setOnClickListener(v -> {
                 doc.favorite = !doc.favorite;
                 db.setFavorite(doc.id, doc.favorite);
