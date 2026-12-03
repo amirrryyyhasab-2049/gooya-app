@@ -36,6 +36,15 @@ public final class Prefs {
                 .apply();
     }
 
+    /** حالت تاریک؛ پیش‌فرض روشن (همان ظاهر قبلی برنامه) */
+    public boolean isDarkTheme() {
+        return sp.getBoolean("dark_theme", false);
+    }
+
+    public void setDarkTheme(boolean dark) {
+        sp.edit().putBoolean("dark_theme", dark).apply();
+    }
+
     public String loadDraft() {
         return sp.getString("draft", "");
     }
