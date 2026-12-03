@@ -154,6 +154,11 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
         } else {
             editText.setText(prefs.loadDraft());
         }
+        // بعد از بازسازی صفحه (مثلاً تغییر تم) عنوان و شناسهٔ متن مبدأ حفظ می‌شوند؛ خود متن را خود ویرایشگر نگه می‌دارد
+        if (savedInstanceState != null) {
+            title = savedInstanceState.getString("state_title", title);
+            sourceTextId = savedInstanceState.getLong("state_source_id", sourceTextId);
+        }
 
         pdfImport.bind(editText);
         pdfChipRoot = v.findViewById(R.id.pdf_chip_root);
@@ -213,6 +218,13 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     }
 
     @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("state_title", title);
+        outState.putLong("state_source_id", sourceTextId);
+    }
+
+    @Override
     public void onDestroyView() {
         super.onDestroyView();
         pdfImport.release();
@@ -235,7 +247,7 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
             chip.setText(p.label());
             chip.setCheckable(true);
             chip.setCheckedIconVisible(false);
-            chip.setChipBackgroundColor(ColorStateList.valueOf(p.id.equals(settings.personaId) ? 0xFFE0E7FF : 0xFFF1F5F9));
+            chip.setChipBackgroundColor(ColorStateList.valueOf(ContextCompat.getColor(requireContext(), p.id.equals(settings.personaId) ? R.color.indigo_100 : R.color.slate_100)));
             chip.setTag(p.id);
             chip.setChecked(p.id.equals(settings.personaId));
             personaChips.addView(chip);
@@ -247,7 +259,7 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
             settings.personaId = (String) chip.getTag();
             for (int i = 0; i < group.getChildCount(); i++) {
                 Chip c = (Chip) group.getChildAt(i);
-                c.setChipBackgroundColor(ColorStateList.valueOf(c.isChecked() ? 0xFFE0E7FF : 0xFFF1F5F9));
+                c.setChipBackgroundColor(ColorStateList.valueOf(ContextCompat.getColor(requireContext(), c.isChecked() ? R.color.indigo_100 : R.color.slate_100)));
             }
             prefs.saveSettings(settings);
             updatePlayerHeader();
@@ -566,7 +578,7 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
             if (shown++ >= 14) break;
             Chip chip = new Chip(requireContext());
             chip.setText(w + " +");
-            chip.setChipBackgroundColor(ColorStateList.valueOf(0xFFFFFFFF));
+            chip.setChipBackgroundColor(ColorStateList.valueOf(ContextCompat.getColor(requireContext(), R.color.chip_on_warning)));
             chip.setOnClickListener(x -> DictionaryFragment.showEditDialog(requireContext(), db, -1, w, w, "", () -> {
                 unknownChips.removeView(chip);
                 if (unknownChips.getChildCount() == 0) unknownBox.setVisibility(View.GONE);
