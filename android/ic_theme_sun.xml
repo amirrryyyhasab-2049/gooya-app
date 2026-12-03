@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="26dp" android:height="26dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- پرتوها: چهار پرتوی بلندتر و چهار پرتوی کوتاه‌تر -->
+    <path
+        android:pathData="M12,2.6 V5 M12,19 V21.4 M2.6,12 H5 M19,12 H21.4"
+        android:strokeColor="#FBBF24" android:strokeWidth="1.8" android:strokeLineCap="round" />
+    <path
+        android:pathData="M17.23,6.77 L18.36,5.64 M6.77,6.77 L5.64,5.64 M17.23,17.23 L18.36,18.36 M6.77,17.23 L5.64,18.36"
+        android:strokeColor="#FCD34D" android:strokeWidth="1.6" android:strokeLineCap="round" />
+    <!-- هستهٔ خورشید -->
+    <path android:pathData="M12,7.8 A4.2,4.2 0 1 1 12,16.2 A4.2,4.2 0 1 1 12,7.8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="8" android:startY="8" android:endX="16" android:endY="16" android:type="linear">
+                <item android:color="#FDE68A" android:offset="0.0" />
+                <item android:color="#F59E0B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- بازتاب ظریف نور -->
+    <path android:pathData="M10.6,10.2 A1.1,1.1 0 1 1 10.6,12.4 A1.1,1.1 0 1 1 10.6,10.2 Z"
+        android:fillColor="#FFFFFF" android:fillAlpha="0.35" />
+</vector>
