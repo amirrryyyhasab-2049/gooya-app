@@ -41,6 +41,10 @@ jobs:
         echo "$KEYSTORE_BASE64" | base64 -d > $HOME/.android/debug.keystore
 
     - name: Build APK with Gradle
+      env:
+        GOOYA_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        GOOYA_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        GOOYA_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: |
         cd android
         gradle assembleRelease --no-daemon --stacktrace
