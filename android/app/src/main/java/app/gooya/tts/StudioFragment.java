@@ -2,7 +2,6 @@ package app.gooya.tts;
 
 import android.animation.ValueAnimator;
 import android.content.Intent;
-import android.content.res.Configuration;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -22,11 +21,8 @@ import android.text.style.StyleSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.EditText;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -53,6 +49,10 @@ import java.util.Locale;
 import java.util.Map;
 
 import app.gooya.tts.data.DbHelper;
+import app.gooya.tts.nav.GooyaScrollView;
+import app.gooya.tts.nav.NavControlsView;
+import app.gooya.tts.nav.NavEditText;
+import app.gooya.tts.nav.SmartNavController;
 import app.gooya.tts.pdf.PdfImportController;
 import app.gooya.tts.tts.Diacritizer;
 import app.gooya.tts.tts.Lexicon;
@@ -83,9 +83,6 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     private MaterialButtonToggleGroup engineGroup;
     private Slider sliderRate, sliderPitch, sliderPause;
     private MaterialButton btnPlay, btnStop, btnDownload, btnStrip;
-    private ImageView playIcon, playIconPrev;
-    private ProgressBar playSpinner;
-    private int playIconRes = 0;
     private Slider progress;
     /** کاربر دارد نوار را می‌کشد */
     private boolean seeking;
@@ -107,9 +104,9 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     private SpeechEngine.Status status = SpeechEngine.Status.IDLE;
     private boolean lastOnline = true;
     private long sourceTextId = -1;
+    private boolean loadedFromArgs;
+    private SmartNavController nav;
     private String title = "";
-    /** شناسهٔ ردیف تاریخچه‌ای که در شروع خواندن ساخته می‌شود */
-    private long historyEntryId = -1;
     private boolean suppressSettingEvents;
 
     @Nullable
@@ -148,9 +145,6 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
         sliderPitch = v.findViewById(R.id.slider_pitch);
         sliderPause = v.findViewById(R.id.slider_pause);
         btnPlay = v.findViewById(R.id.btn_play);
-        playIcon = v.findViewById(R.id.play_icon);
-        playIconPrev = v.findViewById(R.id.play_icon_prev);
-        playSpinner = v.findViewById(R.id.play_spinner);
         btnStop = v.findViewById(R.id.btn_stop);
         btnDownload = v.findViewById(R.id.btn_download);
         btnStrip = v.findViewById(R.id.btn_strip);
@@ -161,6 +155,7 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
         Bundle args = getArguments();
         if (args != null && args.containsKey(ARG_CONTENT)) {
             editText.setText(args.getString(ARG_CONTENT, ""));
+            loadedFromArgs = true;
             title = args.getString(ARG_TITLE, "");
             sourceTextId = args.getLong(ARG_TEXT_ID, -1);
         } else {
@@ -198,6 +193,8 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
             editText.setText("");
             title = "";
             sourceTextId = -1;
+            loadedFromArgs = false;
+            if (nav != null) nav.clearPosition();
             unknownBox.setVisibility(View.GONE);
             readerCard.setVisibility(View.GONE);
         });
@@ -207,7 +204,6 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
         });
 
         btnPlay.setOnClickListener(x -> {
-            triggerLiquidSplash();
             if (status == SpeechEngine.Status.IDLE) startPlayback(0);
             else if (status == SpeechEngine.Status.PAUSED) engine.resume();
             else engine.pause();
@@ -221,11 +217,45 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
         updateStats();
         updatePlayerHeader();
         applyStatusUi();
+
+        // ناوبری هوشمند شناور (فقط ویرایشگر)
+        nav = new SmartNavController(this,
+                (GooyaScrollView) v.findViewById(R.id.nav_scroll),
+                v.findViewById(R.id.studio_content),
+                v.findViewById(R.id.editor_card),
+                (NavEditText) editText,
+                v.findViewById(R.id.player_card),
+                (NavControlsView) v.findViewById(R.id.nav_controls),
+                new SmartNavController.Host() {
+                    @Override
+                    public void stopPlayback() {
+                        if (engine != null) engine.stop(); // همان توقف دکمهٔ Stop پخش‌کننده
+                    }
+
+                    @Override
+                    public String documentKey() {
+                        return navDocumentKey();
+                    }
+                });
+        nav.setPlaying(status != SpeechEngine.Status.IDLE);
+        nav.restorePositionLater();
+    }
+
+    /** کلید سند برای ذخیرهٔ موقعیت مطالعه: متن ذخیره‌شده، متن واردشده از بیرون، یا پیش‌نویس */
+    private String navDocumentKey() {
+        if (sourceTextId >= 0) return "t" + sourceTextId;
+        if (loadedFromArgs) {
+            Bundle a = getArguments();
+            String c = a == null ? "" : a.getString(ARG_CONTENT, "");
+            return "c" + Integer.toHexString(c.hashCode());
+        }
+        return "draft";
     }
 
     @Override
     public void onPause() {
         super.onPause();
+        if (nav != null) nav.savePosition();
         if (sourceTextId < 0) prefs.saveDraft(text());
         prefs.saveSettings(settings);
     }
@@ -240,6 +270,10 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        if (nav != null) {
+            nav.release();
+            nav = null;
+        }
         pdfImport.release();
         stopPdfGlow();
         pdfChipRoot = null;
@@ -417,140 +451,30 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
                     : "صدای فارسی روی این دستگاه نصب نیست (راهنما را ببینید). در این حالت از موتور آنلاین استفاده می‌شود.");
     }
 
-    /**
-     * هنگام لمس دکمهٔ پخش، یک «لکهٔ مایع» از محل دکمه روی صفحه می‌جوشد و
-     * گسترش می‌یابد (مثل چیزی که روی صفحه ریخته شده باشد). رنگ آن با تم
-     * روز/شب هماهنگ است.
-     */
-    private void triggerLiquidSplash() {
-        if (!animationsEnabled()) return;
-        android.app.Activity activity = getActivity();
-        if (activity == null) return;
-        View content = activity.findViewById(android.R.id.content);
-        if (content == null || !(content instanceof ViewGroup)) return;
-        final ViewGroup root = (ViewGroup) content;
-
-        int[] btnLoc = new int[2];
-        btnPlay.getLocationInWindow(btnLoc);
-        int[] rootLoc = new int[2];
-        root.getLocationInWindow(rootLoc);
-        float ox = btnLoc[0] + btnPlay.getWidth() / 2f - rootLoc[0];
-        float oy = btnLoc[1] + btnPlay.getHeight() / 2f - rootLoc[1];
-
-        LiquidSplashView splash = new LiquidSplashView(requireContext());
-        splash.setOrigin(ox, oy);
-        int splashColor = isDarkNow()
-                ? ContextCompat.getColor(requireContext(), R.color.violet_300)
-                : ContextCompat.getColor(requireContext(), R.color.violet_600);
-        splashColor = (splashColor & 0x00FFFFFF) | (0x99 << 24);
-        splash.setColor(splashColor);
-        splash.setOnEnd(() -> root.removeView(splash));
-        root.addView(splash, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        splash.start();
-    }
-
-    private boolean isDarkNow() {
-        int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-        return mode == Configuration.UI_MODE_NIGHT_YES;
-    }
-
-    private boolean animationsEnabled() {
-        try {
-            return android.provider.Settings.Global.getFloat(
-                    requireContext().getContentResolver(),
-                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f;
-        } catch (Exception e) {
-            return true;
-        }
-    }
-
     private void applyStatusUi() {
         switch (status) {
             case IDLE:
-                setPlayIcon(R.drawable.ic_play);
+                btnPlay.setIconResource(R.drawable.ic_play);
                 playerStatus.setText(R.string.status_idle);
                 if (!keepProgress) progress.setValue(progress.getValueFrom());
                 break;
             case LOADING:
-                showPlaySpinner();
+                btnPlay.setIconResource(R.drawable.ic_pause);
                 playerStatus.setText("در حال آماده‌سازی صدا…");
                 break;
             case PLAYING:
-                setPlayIcon(R.drawable.ic_pause);
+                btnPlay.setIconResource(R.drawable.ic_pause);
                 playerStatus.setText(String.format(Locale.getDefault(), "در حال خواندن قطعهٔ %s از %s",
                         Segmenter.faNum(currentIndex + 1), Segmenter.faNum(segments.size())));
                 break;
             case PAUSED:
-                setPlayIcon(R.drawable.ic_play);
+                btnPlay.setIconResource(R.drawable.ic_play);
                 playerStatus.setText("مکث شده");
                 break;
         }
         btnStop.setEnabled(status != SpeechEngine.Status.IDLE);
+        if (nav != null) nav.setPlaying(status != SpeechEngine.Status.IDLE);
         updatePlayerHeader();
-    }
-
-    /**
-     * تعویض آیکون پخش/مکث مثل نسخهٔ iOS: دو آیکون هم‌زمان با هم عوض می‌شوند؛
-     * آیکون قبلی کوچک و محو می‌شود و آیکون تازه از کوچک به بزرگ درمی‌آید (۱۸۰ میلی‌ثانیه).
-     */
-    private void setPlayIcon(int res) {
-        playSpinner.setVisibility(View.GONE);
-        playIconPrev.setVisibility(View.GONE);
-        playIconPrev.setAlpha(0f);
-        playIcon.setVisibility(View.VISIBLE);
-        if (playIconRes == res) {
-            playIcon.setImageResource(res);
-            playIcon.setAlpha(1f);
-            playIcon.setScaleX(1f);
-            playIcon.setScaleY(1f);
-            return;
-        }
-        final boolean animate = playIconRes != 0 && playIcon.getDrawable() != null;
-        playIconRes = res;
-        playIcon.animate().cancel();
-        playIconPrev.animate().cancel();
-        if (!animate) {
-            playIcon.setImageResource(res);
-            playIcon.setAlpha(1f);
-            playIcon.setScaleX(1f);
-            playIcon.setScaleY(1f);
-            return;
-        }
-        // آیکون فعلی روی لایهٔ بالایی می‌ماند و هم‌زمان با آیکون تازه محو می‌شود
-        playIconPrev.setImageDrawable(playIcon.getDrawable());
-        playIconPrev.setAlpha(1f);
-        playIconPrev.setScaleX(1f);
-        playIconPrev.setScaleY(1f);
-        playIconPrev.setVisibility(View.VISIBLE);
-
-        playIcon.setImageResource(res);
-        playIcon.setAlpha(0f);
-        playIcon.setScaleX(0.35f);
-        playIcon.setScaleY(0.35f);
-
-        final AccelerateDecelerateInterpolator ease = new AccelerateDecelerateInterpolator();
-        playIconPrev.animate().alpha(0f).scaleX(0.35f).scaleY(0.35f)
-                .setDuration(180)
-                .setInterpolator(ease)
-                .start();
-        playIcon.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .setDuration(180)
-                .setInterpolator(ease)
-                .start();
-    }
-
-    /** در حال آماده‌سازی صدا، جای آیکون یک نشانگر چرخان دیده می‌شود (مثل نسخهٔ iOS). */
-    private void showPlaySpinner() {
-        playIcon.animate().cancel();
-        playIconPrev.animate().cancel();
-        playIconPrev.setVisibility(View.GONE);
-        playIconPrev.setAlpha(0f);
-        playIcon.setVisibility(View.GONE);
-        playIcon.setAlpha(1f);
-        playIcon.setScaleX(1f);
-        playIcon.setScaleY(1f);
-        playSpinner.setVisibility(View.VISIBLE);
     }
 
     private void renderReader() {
@@ -662,11 +586,6 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
         }
         startIndex = Math.max(0, Math.min(startIndex, segments.size() - 1));
         currentIndex = startIndex;
-        // تاریخچه همان لحظهٔ شروع خواندن ثبت می‌شود؛ متن کامل، حتی اگر فقط چند واژه خوانده شود
-        if (status == SpeechEngine.Status.IDLE) historyEntryId = -1;
-        if (historyEntryId < 0) {
-            historyEntryId = db.addHistory(title, t, p.name + " — " + p.tagline, settings.online, 0);
-        }
         renderReader();
         engine.play(segments, settings, startIndex);
     }
@@ -885,12 +804,7 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     public void onComplete(boolean online, long elapsedMs) {
         if (getContext() == null) return;
         Persona p = settings.persona();
-        // ردیف تاریخچه‌ای که در شروع خواندن ساخته شد، حالا با مدت واقعی کامل می‌شود
-        if (historyEntryId > 0) {
-            db.updateHistory(historyEntryId, title, text().trim(), elapsedMs);
-        } else {
-            db.addHistory(title, text().trim(), p.name + " — " + p.tagline, online, elapsedMs);
-        }
+        db.addHistory(title, text().trim(), p.name + " — " + p.tagline, online, elapsedMs);
         toast("خواندن متن به پایان رسید ✨");
     }
 }

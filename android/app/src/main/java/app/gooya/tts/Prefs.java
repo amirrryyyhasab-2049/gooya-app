@@ -36,6 +36,25 @@ public final class Prefs {
                 .apply();
     }
 
+    /** چیدمان ناوبری هوشمند (۱ تا ۶)؛ پیش‌فرض ۵ = نوار شیشه‌ای پایین صفحه */
+    public int getNavLayout() {
+        int v = sp.getInt("nav_layout", 5);
+        return v >= 1 && v <= 6 ? v : 5;
+    }
+
+    public void setNavLayout(int id) {
+        sp.edit().putInt("nav_layout", id).apply();
+    }
+
+    /** آیا پنجرهٔ انتخاب چیدمان در اولین استفاده نمایش داده شده است */
+    public boolean isNavDialogSeen() {
+        return sp.getBoolean("nav_dialog_seen", false);
+    }
+
+    public void setNavDialogSeen(boolean seen) {
+        sp.edit().putBoolean("nav_dialog_seen", seen).apply();
+    }
+
     /** حالت تاریک؛ پیش‌فرض روشن (همان ظاهر قبلی برنامه) */
     public boolean isDarkTheme() {
         return sp.getBoolean("dark_theme", false);
