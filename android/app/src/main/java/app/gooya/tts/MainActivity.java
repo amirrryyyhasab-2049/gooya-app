@@ -221,6 +221,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             show(new HistoryFragment(), R.string.title_history);
         } else if (id == R.id.nav_help) {
             show(new HelpFragment(), R.string.title_help);
+        } else if (id == R.id.nav_settings) {
+            show(new SettingsFragment(), R.string.title_settings);
         }
         drawer.closeDrawer(GravityCompat.START);
         return true;
@@ -247,6 +249,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if (f instanceof DictionaryFragment) return R.string.title_dictionary;
         if (f instanceof HistoryFragment) return R.string.title_history;
         if (f instanceof HelpFragment) return R.string.title_help;
+        if (f instanceof SettingsFragment) return R.string.title_settings;
         return R.string.title_studio;
     }
 }
