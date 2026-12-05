@@ -175,7 +175,7 @@ public final class PdfTextExtractor {
                 float space = tp.getWidthOfSpace();
                 if (!(space > 0f)) space = 0.25f * tp.getFontSizeInPt();
                 float x = tp.getXDirAdj();
-                line.add(new PdfTextOrder.Glyph(tp.getUnicode(), x, x + tp.getWidthDirAdj(), space));
+                line.add(new PdfTextOrder.Glyph(tp.getUnicode(), x, x + tp.getWidthDirAdj(), space, tp.getFontSizeInPt()));
             }
         }
 

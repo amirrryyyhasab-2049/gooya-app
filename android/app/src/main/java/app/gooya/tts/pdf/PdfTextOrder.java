@@ -21,12 +21,19 @@ public final class PdfTextOrder {
         public final float x;
         public final float end;
         public final float spaceWidth;
+        /** اندازهٔ فونت (pt)؛ ۰ یعنی نامعلوم. فاصلهٔ کلمه‌ها از روی همین سنجیده می‌شود، نه از عرض «فاصلهٔ فونت» */
+        public final float fontSize;
 
         public Glyph(String text, float x, float end, float spaceWidth) {
+            this(text, x, end, spaceWidth, 0f);
+        }
+
+        public Glyph(String text, float x, float end, float spaceWidth, float fontSize) {
             this.text = text == null ? "" : text;
             this.x = x;
             this.end = end;
             this.spaceWidth = spaceWidth;
+            this.fontSize = fontSize;
         }
     }
 
@@ -70,15 +77,25 @@ public final class PdfTextOrder {
         List<Glyph> glyphs = attachMarks(input);
         sortVisually(glyphs);
 
-        // ۱) فاصله‌ها: نویسهٔ فاصلهٔ خود PDF، یا شکاف بین دو گلیف
+        // ۱) فاصله‌ها: نویسهٔ فاصلهٔ خود PDF، یا شکاف بین دو گلیف.
+        // عرض «فاصلهٔ فونت» که PDFBox می‌دهد در بسیاری از فونت‌های فارسی غلط است (خیلی کوچک: «س ل ا م»؛
+        // خیلی بزرگ: «کلمه‌هایچسبیده»). پس آستانه از روی اندازهٔ فونت و پراکندگی شکاف‌های همان خط ساخته می‌شود.
+        float fontSize = medianFontSize(glyphs);
+        float gapEm = fontSize > 0f ? adaptiveGapThreshold(glyphs, fontSize) : -1f;
         List<Unit> units = new ArrayList<>();
         Glyph prev = null;
         boolean anyRtl = false;
         for (Glyph g : glyphs) {
             if (g.text.isEmpty()) continue;
             if (prev != null && !isBlank(prev.text) && !isBlank(g.text)) {
-                float space = Math.max(prev.spaceWidth, g.spaceWidth);
-                if (g.x - prev.end > 0.3f * space) units.add(new Unit(" ", N));
+                boolean gap;
+                if (gapEm >= 0f) {
+                    gap = g.x - prev.end > gapEm * fontSize;
+                } else {
+                    float space = Math.max(prev.spaceWidth, g.spaceWidth);
+                    gap = g.x - prev.end > 0.3f * space;
+                }
+                if (gap) units.add(new Unit(" ", N));
             }
             int kind = isBlank(g.text) ? N : kindOf(g.text);
             if (isBlank(g.text)) {
@@ -155,6 +172,49 @@ public final class PdfTextOrder {
     }
 
     // ------------------------------------------------------------------ کمکی
+
+    /** میانهٔ اندازهٔ فونت حرف‌های واقعی خط (۰ اگر هیچ‌کدام اندازه نداشت) */
+    private static float medianFontSize(List<Glyph> glyphs) {
+        float[] sizes = new float[glyphs.size()];
+        int n = 0;
+        for (Glyph g : glyphs) {
+            if (g.text.isEmpty() || isBlank(g.text) || !(g.fontSize > 0f)) continue;
+            sizes[n++] = g.fontSize;
+        }
+        if (n == 0) return 0f;
+        java.util.Arrays.sort(sizes, 0, n);
+        return sizes[n / 2];
+    }
+
+    /**
+     * آستانهٔ شکاف (بر حسب em) که از آن به بعد بین دو گلیف فاصله می‌گذاریم.
+     * شکاف‌های یک خط معمولاً دو دسته‌اند: ریز (داخل کلمه، حدود صفر) و درشت (بین کلمه‌ها؛ در متن تراز‌شده
+     * اندازه‌های مختلف). مرز، «اولین پرش معنادار» از پایین است، نه بزرگ‌ترین پرش، تا کلمه‌هایی که
+     * خیلی نزدیک هم‌اند هم از هم جدا شوند. اگر دو دستهٔ روشنی نبود (یک کلمهٔ تکی یا عنوان با فاصلهٔ
+     * حروف یکنواخت) آستانهٔ ثابت و محافظه‌کارانه به کار می‌رود.
+     */
+    private static float adaptiveGapThreshold(List<Glyph> glyphs, float fontSize) {
+        final float fallback = 0.20f, minT = 0.07f, maxT = 0.30f;
+        float[] gaps = new float[glyphs.size()];
+        int n = 0;
+        Glyph prev = null;
+        for (Glyph g : glyphs) {
+            if (g.text.isEmpty()) continue;
+            if (prev != null && !isBlank(prev.text) && !isBlank(g.text)) {
+                gaps[n++] = Math.max(0f, (g.x - prev.end) / fontSize);
+            }
+            prev = g;
+        }
+        if (n < 2) return fallback;
+        java.util.Arrays.sort(gaps, 0, n);
+        for (int i = 0; i + 1 < n; i++) {
+            if (gaps[i + 1] - gaps[i] >= 0.08f && gaps[i + 1] >= 0.12f) {
+                float t = (gaps[i] + gaps[i + 1]) / 2f;
+                return Math.max(minT, Math.min(maxT, t));
+            }
+        }
+        return fallback;
+    }
 
     /**
      * مرتب‌سازی چپ‌به‌راست پایدار با تلورانس: دو گلیف که تقریباً در یک نقطه‌اند (مثلاً نیم‌فاصله و
