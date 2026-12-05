@@ -101,6 +101,8 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     private boolean lastOnline = true;
     private long sourceTextId = -1;
     private String title = "";
+    /** شناسهٔ ردیف تاریخچه‌ای که در شروع خواندن ساخته می‌شود */
+    private long historyEntryId = -1;
     private boolean suppressSettingEvents;
 
     @Nullable
@@ -538,6 +540,11 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
         }
         startIndex = Math.max(0, Math.min(startIndex, segments.size() - 1));
         currentIndex = startIndex;
+        // تاریخچه همان لحظهٔ شروع خواندن ثبت می‌شود؛ متن کامل، حتی اگر فقط چند واژه خوانده شود
+        if (status == SpeechEngine.Status.IDLE) historyEntryId = -1;
+        if (historyEntryId < 0) {
+            historyEntryId = db.addHistory(title, t, p.name + " — " + p.tagline, settings.online, 0);
+        }
         renderReader();
         engine.play(segments, settings, startIndex);
     }
@@ -756,7 +763,12 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     public void onComplete(boolean online, long elapsedMs) {
         if (getContext() == null) return;
         Persona p = settings.persona();
-        db.addHistory(title, text().trim(), p.name + " — " + p.tagline, online, elapsedMs);
+        // ردیف تاریخچه‌ای که در شروع خواندن ساخته شد، حالا با مدت واقعی کامل می‌شود
+        if (historyEntryId > 0) {
+            db.updateHistory(historyEntryId, title, text().trim(), elapsedMs);
+        } else {
+            db.addHistory(title, text().trim(), p.name + " — " + p.tagline, online, elapsedMs);
+        }
         toast("خواندن متن به پایان رسید ✨");
     }
 }
