@@ -21,8 +21,12 @@ import android.text.style.StyleSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -79,6 +83,9 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     private MaterialButtonToggleGroup engineGroup;
     private Slider sliderRate, sliderPitch, sliderPause;
     private MaterialButton btnPlay, btnStop, btnDownload, btnStrip;
+    private ImageView playIcon;
+    private ProgressBar playSpinner;
+    private int playIconRes = 0;
     private Slider progress;
     /** کاربر دارد نوار را می‌کشد */
     private boolean seeking;
@@ -141,6 +148,8 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
         sliderPitch = v.findViewById(R.id.slider_pitch);
         sliderPause = v.findViewById(R.id.slider_pause);
         btnPlay = v.findViewById(R.id.btn_play);
+        playIcon = v.findViewById(R.id.play_icon);
+        playSpinner = v.findViewById(R.id.play_spinner);
         btnStop = v.findViewById(R.id.btn_stop);
         btnDownload = v.findViewById(R.id.btn_download);
         btnStrip = v.findViewById(R.id.btn_strip);
@@ -409,26 +418,70 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     private void applyStatusUi() {
         switch (status) {
             case IDLE:
-                btnPlay.setIconResource(R.drawable.ic_play);
+                setPlayIcon(R.drawable.ic_play);
                 playerStatus.setText(R.string.status_idle);
                 if (!keepProgress) progress.setValue(progress.getValueFrom());
                 break;
             case LOADING:
-                btnPlay.setIconResource(R.drawable.ic_pause);
+                showPlaySpinner();
                 playerStatus.setText("در حال آماده‌سازی صدا…");
                 break;
             case PLAYING:
-                btnPlay.setIconResource(R.drawable.ic_pause);
+                setPlayIcon(R.drawable.ic_pause);
                 playerStatus.setText(String.format(Locale.getDefault(), "در حال خواندن قطعهٔ %s از %s",
                         Segmenter.faNum(currentIndex + 1), Segmenter.faNum(segments.size())));
                 break;
             case PAUSED:
-                btnPlay.setIconResource(R.drawable.ic_play);
+                setPlayIcon(R.drawable.ic_play);
                 playerStatus.setText("مکث شده");
                 break;
         }
         btnStop.setEnabled(status != SpeechEngine.Status.IDLE);
         updatePlayerHeader();
+    }
+
+    /**
+     * تغییر آیکون پخش/مکث با همان حس نسخهٔ iOS: آیکون فعلی کوچک و محو می‌شود،
+     * بعد آیکون تازه با کمی بزرگ‌نمایی برمی‌گردد (۱۸۰ میلی‌ثانیه).
+     */
+    private void setPlayIcon(int res) {
+        playSpinner.setVisibility(View.GONE);
+        playIcon.setVisibility(View.VISIBLE);
+        if (playIconRes == res) {
+            playIcon.setImageResource(res);
+            return;
+        }
+        final boolean animate = playIconRes != 0;
+        playIconRes = res;
+        playIcon.animate().cancel();
+        if (!animate) {
+            playIcon.setImageResource(res);
+            playIcon.setAlpha(1f);
+            playIcon.setScaleX(1f);
+            playIcon.setScaleY(1f);
+            return;
+        }
+        playIcon.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f)
+                .setDuration(90)
+                .setInterpolator(new DecelerateInterpolator())
+                .withEndAction(() -> {
+                    playIcon.setImageResource(res);
+                    playIcon.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                            .setDuration(180)
+                            .setInterpolator(new OvershootInterpolator(1.1f))
+                            .start();
+                })
+                .start();
+    }
+
+    /** در حال آماده‌سازی صدا، جای آیکون یک نشانگر چرخان دیده می‌شود (مثل نسخهٔ iOS). */
+    private void showPlaySpinner() {
+        playIcon.animate().cancel();
+        playIcon.setVisibility(View.GONE);
+        playIcon.setAlpha(1f);
+        playIcon.setScaleX(1f);
+        playIcon.setScaleY(1f);
+        playSpinner.setVisibility(View.VISIBLE);
     }
 
     private void renderReader() {
