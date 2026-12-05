@@ -11,7 +11,9 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId "app.gooya.tts"
+        // شناسهٔ بستهٔ تازه: نسخهٔ روی گوشی با کلیدی امضا شده که در دسترس نیست،
+        // پس با این شناسه، ۱.۳.۰ کنار نسخهٔ قدیمی نصب می‌شود و داده‌های قبلی دست‌نخورده می‌ماند.
+        applicationId "app.gooya.tts2"
         minSdk 24
         targetSdk 34
         versionCode 5
