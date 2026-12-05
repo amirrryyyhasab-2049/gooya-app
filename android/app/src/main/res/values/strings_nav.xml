@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="title_settings">تنظیمات</string>
+    <string name="settings_nav_title">ناوبری هوشمند</string>
+    <string name="settings_nav_desc">دکمه‌های شناور برای جابه‌جایی سریع بین ابتدای متن، پخش‌کننده و انتهای متن در متن‌های طولانی. چیدمان دلخواه را انتخاب کنید؛ پیش‌نمایش‌ها رفتار واقعی هر حالت را نشان می‌دهند.</string>
+    <string name="nav_cd_start">رفتن به ابتدای متن</string>
+    <string name="nav_cd_player">رفتن به پخش‌کننده</string>
+    <string name="nav_cd_end">رفتن به انتهای متن</string>
+    <string name="nav_cd_stop">توقف صوت</string>
+    <string name="nav_cd_main">ناوبری هوشمند؛ باز و بسته کردن دکمه‌ها</string>
+</resources>
