@@ -182,7 +182,8 @@ public final class DbHelper extends SQLiteOpenHelper {
         return out;
     }
 
-    public void addHistory(String title, String content, String voiceLabel, boolean online, long durationMs) {
+    /** یک ردیف تاریخچه اضافه می‌کند و شناسهٔ آن را برمی‌گرداند تا بعداً تکمیل شود. */
+    public long addHistory(String title, String content, String voiceLabel, boolean online, long durationMs) {
         ContentValues v = new ContentValues();
         v.put("title", autoTitle(title, content));
         v.put("content", content);
@@ -191,7 +192,17 @@ public final class DbHelper extends SQLiteOpenHelper {
         v.put("word_count", Segmenter.countWords(content));
         v.put("duration_ms", durationMs);
         v.put("created_at", System.currentTimeMillis());
-        getWritableDatabase().insert("history", null, v);
+        return getWritableDatabase().insert("history", null, v);
+    }
+
+    /** تکمیل ردیف تاریخچه‌ای که در شروع خواندن ساخته شده (متن و مدت واقعی). */
+    public void updateHistory(long id, String title, String content, long durationMs) {
+        ContentValues v = new ContentValues();
+        v.put("title", autoTitle(title, content));
+        v.put("content", content);
+        v.put("word_count", Segmenter.countWords(content));
+        v.put("duration_ms", durationMs);
+        getWritableDatabase().update("history", v, "id=?", new String[]{String.valueOf(id)});
     }
 
     public void deleteHistory(long id) {
