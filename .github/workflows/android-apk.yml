@@ -3,11 +3,7 @@ name: Build Android APK
 on:
   push:
     branches: [ "main", "master" ]
-    tags: [ "v*" ]
   workflow_dispatch:
-
-permissions:
-  contents: write
 
 jobs:
   build:
@@ -55,19 +51,3 @@ jobs:
         name: Gooya
         path: Gooya.apk
         if-no-files-found: error
-
-    - name: Update public/downloads/gooya.apk
-      if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-      run: |
-        cp Gooya.apk public/downloads/gooya.apk
-        git config user.name "github-actions[bot]"
-        git config user.email "github-actions[bot]@users.noreply.github.com"
-        git add public/downloads/gooya.apk
-        git diff --cached --quiet || git commit -m "Update gooya.apk [skip ci]"
-        git push
-
-    - name: Attach APK to Release
-      if: startsWith(github.ref, 'refs/tags/v')
-      uses: softprops/action-gh-release@v2
-      with:
-        files: Gooya.apk
