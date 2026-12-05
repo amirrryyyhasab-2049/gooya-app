@@ -21,8 +21,7 @@ import android.text.style.StyleSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
-import android.view.animation.OvershootInterpolator;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -83,7 +82,7 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     private MaterialButtonToggleGroup engineGroup;
     private Slider sliderRate, sliderPitch, sliderPause;
     private MaterialButton btnPlay, btnStop, btnDownload, btnStrip;
-    private ImageView playIcon;
+    private ImageView playIcon, playIconPrev;
     private ProgressBar playSpinner;
     private int playIconRes = 0;
     private Slider progress;
@@ -149,6 +148,7 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
         sliderPause = v.findViewById(R.id.slider_pause);
         btnPlay = v.findViewById(R.id.btn_play);
         playIcon = v.findViewById(R.id.play_icon);
+        playIconPrev = v.findViewById(R.id.play_icon_prev);
         playSpinner = v.findViewById(R.id.play_spinner);
         btnStop = v.findViewById(R.id.btn_stop);
         btnDownload = v.findViewById(R.id.btn_download);
@@ -441,19 +441,25 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
     }
 
     /**
-     * تغییر آیکون پخش/مکث با همان حس نسخهٔ iOS: آیکون فعلی کوچک و محو می‌شود،
-     * بعد آیکون تازه با کمی بزرگ‌نمایی برمی‌گردد (۱۸۰ میلی‌ثانیه).
+     * تعویض آیکون پخش/مکث مثل نسخهٔ iOS: دو آیکون هم‌زمان با هم عوض می‌شوند؛
+     * آیکون قبلی کوچک و محو می‌شود و آیکون تازه از کوچک به بزرگ درمی‌آید (۱۸۰ میلی‌ثانیه).
      */
     private void setPlayIcon(int res) {
         playSpinner.setVisibility(View.GONE);
+        playIconPrev.setVisibility(View.GONE);
+        playIconPrev.setAlpha(0f);
         playIcon.setVisibility(View.VISIBLE);
         if (playIconRes == res) {
             playIcon.setImageResource(res);
+            playIcon.setAlpha(1f);
+            playIcon.setScaleX(1f);
+            playIcon.setScaleY(1f);
             return;
         }
-        final boolean animate = playIconRes != 0;
+        final boolean animate = playIconRes != 0 && playIcon.getDrawable() != null;
         playIconRes = res;
         playIcon.animate().cancel();
+        playIconPrev.animate().cancel();
         if (!animate) {
             playIcon.setImageResource(res);
             playIcon.setAlpha(1f);
@@ -461,22 +467,35 @@ public class StudioFragment extends Fragment implements SpeechEngine.Listener {
             playIcon.setScaleY(1f);
             return;
         }
-        playIcon.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f)
-                .setDuration(90)
-                .setInterpolator(new DecelerateInterpolator())
-                .withEndAction(() -> {
-                    playIcon.setImageResource(res);
-                    playIcon.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                            .setDuration(180)
-                            .setInterpolator(new OvershootInterpolator(1.1f))
-                            .start();
-                })
+        // آیکون فعلی روی لایهٔ بالایی می‌ماند و هم‌زمان با آیکون تازه محو می‌شود
+        playIconPrev.setImageDrawable(playIcon.getDrawable());
+        playIconPrev.setAlpha(1f);
+        playIconPrev.setScaleX(1f);
+        playIconPrev.setScaleY(1f);
+        playIconPrev.setVisibility(View.VISIBLE);
+
+        playIcon.setImageResource(res);
+        playIcon.setAlpha(0f);
+        playIcon.setScaleX(0.35f);
+        playIcon.setScaleY(0.35f);
+
+        final AccelerateDecelerateInterpolator ease = new AccelerateDecelerateInterpolator();
+        playIconPrev.animate().alpha(0f).scaleX(0.35f).scaleY(0.35f)
+                .setDuration(180)
+                .setInterpolator(ease)
+                .start();
+        playIcon.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                .setDuration(180)
+                .setInterpolator(ease)
                 .start();
     }
 
     /** در حال آماده‌سازی صدا، جای آیکون یک نشانگر چرخان دیده می‌شود (مثل نسخهٔ iOS). */
     private void showPlaySpinner() {
         playIcon.animate().cancel();
+        playIconPrev.animate().cancel();
+        playIconPrev.setVisibility(View.GONE);
+        playIconPrev.setAlpha(0f);
         playIcon.setVisibility(View.GONE);
         playIcon.setAlpha(1f);
         playIcon.setScaleX(1f);

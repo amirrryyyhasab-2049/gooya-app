@@ -254,6 +254,19 @@
                         android:src="@drawable/ic_play"
                         android:tint="@color/white" />
 
+                    <ImageView
+                        android:id="@+id/play_icon_prev"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_gravity="center"
+                        android:alpha="0"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:importantForAccessibility="no"
+                        android:scaleType="centerInside"
+                        android:tint="@color/white"
+                        android:visibility="gone" />
+
                     <ProgressBar
                         android:id="@+id/play_spinner"
                         android:layout_width="30dp"
