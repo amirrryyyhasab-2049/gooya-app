@@ -1,0 +1,160 @@
+name: Patch player icon
+on:
+  push:
+    paths:
+      - '.github/workflows/patch-player-icon.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Patch sources
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib, sys
+
+          root = pathlib.Path(".")
+          java = root / "android/app/src/main/java/app/gooya/tts/StudioFragment.java"
+          layout = root / "android/app/src/main/res/layout/fragment_studio.xml"
+          gradle = root / "android/app/build.gradle"
+
+          s = java.read_text()
+          if "play_icon_prev" in s:
+              print("java already patched")
+          else:
+              s = s.replace(
+                  "import android.view.animation.DecelerateInterpolator;\nimport android.view.animation.OvershootInterpolator;",
+                  "import android.view.animation.AccelerateDecelerateInterpolator;")
+              s = s.replace(
+                  "    private ImageView playIcon;\n",
+                  "    private ImageView playIcon, playIconPrev;\n")
+              s = s.replace(
+                  "        playIcon = v.findViewById(R.id.play_icon);\n",
+                  "        playIcon = v.findViewById(R.id.play_icon);\n"
+                  "        playIconPrev = v.findViewById(R.id.play_icon_prev);\n")
+              snippet = (
+              "    /**\n"
+              "     * تعویض آیکون پخش/مکث مثل نسخهٔ iOS: دو آیکون هم‌زمان با هم عوض می‌شوند؛\n"
+              "     * آیکون قبلی کوچک و محو می‌شود و آیکون تازه از کوچک به بزرگ درمی‌آید (۱۸۰ میلی‌ثانیه).\n"
+              "     */\n"
+              "    private void setPlayIcon(int res) {\n"
+              "        playSpinner.setVisibility(View.GONE);\n"
+              "        playIconPrev.setVisibility(View.GONE);\n"
+              "        playIconPrev.setAlpha(0f);\n"
+              "        playIcon.setVisibility(View.VISIBLE);\n"
+              "        if (playIconRes == res) {\n"
+              "            playIcon.setImageResource(res);\n"
+              "            playIcon.setAlpha(1f);\n"
+              "            playIcon.setScaleX(1f);\n"
+              "            playIcon.setScaleY(1f);\n"
+              "            return;\n"
+              "        }\n"
+              "        final boolean animate = playIconRes != 0 && playIcon.getDrawable() != null;\n"
+              "        playIconRes = res;\n"
+              "        playIcon.animate().cancel();\n"
+              "        playIconPrev.animate().cancel();\n"
+              "        if (!animate) {\n"
+              "            playIcon.setImageResource(res);\n"
+              "            playIcon.setAlpha(1f);\n"
+              "            playIcon.setScaleX(1f);\n"
+              "            playIcon.setScaleY(1f);\n"
+              "            return;\n"
+              "        }\n"
+              "        // آیکون فعلی روی لایهٔ بالایی می‌ماند و هم‌زمان با آیکون تازه محو می‌شود\n"
+              "        playIconPrev.setImageDrawable(playIcon.getDrawable());\n"
+              "        playIconPrev.setAlpha(1f);\n"
+              "        playIconPrev.setScaleX(1f);\n"
+              "        playIconPrev.setScaleY(1f);\n"
+              "        playIconPrev.setVisibility(View.VISIBLE);\n"
+              "\n"
+              "        playIcon.setImageResource(res);\n"
+              "        playIcon.setAlpha(0f);\n"
+              "        playIcon.setScaleX(0.35f);\n"
+              "        playIcon.setScaleY(0.35f);\n"
+              "\n"
+              "        final AccelerateDecelerateInterpolator ease = new AccelerateDecelerateInterpolator();\n"
+              "        playIconPrev.animate().alpha(0f).scaleX(0.35f).scaleY(0.35f)\n"
+              "                .setDuration(180)\n"
+              "                .setInterpolator(ease)\n"
+              "                .start();\n"
+              "        playIcon.animate().alpha(1f).scaleX(1f).scaleY(1f)\n"
+              "                .setDuration(180)\n"
+              "                .setInterpolator(ease)\n"
+              "                .start();\n"
+              "    }\n"
+              "\n"
+              "    /** در حال آماده‌سازی صدا، جای آیکون یک نشانگر چرخان دیده می‌شود (مثل نسخهٔ iOS). */\n"
+              "    private void showPlaySpinner() {\n"
+              "        playIcon.animate().cancel();\n"
+              "        playIconPrev.animate().cancel();\n"
+              "        playIconPrev.setVisibility(View.GONE);\n"
+              "        playIconPrev.setAlpha(0f);\n"
+              "        playIcon.setVisibility(View.GONE);\n"
+              "        playIcon.setAlpha(1f);\n"
+              "        playIcon.setScaleX(1f);\n"
+              "        playIcon.setScaleY(1f);\n"
+              "        playSpinner.setVisibility(View.VISIBLE);\n"
+              "    }\n"
+              )
+              i = s.index("    private void setPlayIcon(int res) {")
+              j = s.index("    private void renderReader()")
+              k = s.rfind("    /**", 0, i)
+              s = s[:k] + snippet + "\n" + s[j:]
+              java.write_text(s)
+              print("java patched")
+
+          x = layout.read_text()
+          if "play_icon_prev" in x:
+              print("layout already patched")
+          else:
+              anchor = ('                        android:src="@drawable/ic_play"\n'
+                        '                        android:tint="@color/white" />\n'
+                        '\n'
+                        '                    <ProgressBar')
+              prev = ('                        android:src="@drawable/ic_play"\n'
+                      '                        android:tint="@color/white" />\n'
+                      '\n'
+                      '                    <ImageView\n'
+                      '                        android:id="@+id/play_icon_prev"\n'
+                      '                        android:layout_width="32dp"\n'
+                      '                        android:layout_height="32dp"\n'
+                      '                        android:layout_gravity="center"\n'
+                      '                        android:alpha="0"\n'
+                      '                        android:clickable="false"\n'
+                      '                        android:focusable="false"\n'
+                      '                        android:importantForAccessibility="no"\n'
+                      '                        android:scaleType="centerInside"\n'
+                      '                        android:tint="@color/white"\n'
+                      '                        android:visibility="gone" />\n'
+                      '\n'
+                      '                    <ProgressBar')
+              if anchor not in x:
+                  sys.exit("layout anchor not found")
+              layout.write_text(x.replace(anchor, prev, 1))
+              print("layout patched")
+
+          g = gradle.read_text()
+          if "versionCode 6" in g:
+              print("gradle already patched")
+          else:
+              if "versionCode 5" not in g:
+                  sys.exit("versionCode 5 not found")
+              gradle.write_text(g.replace("versionCode 5", "versionCode 6", 1))
+              print("gradle patched")
+          PYEOF
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q .github/workflows/patch-player-icon.yml
+          git add -A
+          git diff --cached --quiet && echo "nothing to do" && exit 0
+          git commit -m "feat(android): crossfade the play/pause icon like the iOS build"
+          git push
