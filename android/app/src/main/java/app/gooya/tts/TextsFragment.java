@@ -136,7 +136,8 @@ public class TextsFragment extends Fragment {
             h.star.setOnClickListener(v -> {
                 doc.favorite = !doc.favorite;
                 db.setFavorite(doc.id, doc.favorite);
-                notifyItemChanged(h.getBindingAdapterPosition());
+                // فهرست باید دوباره مرتب شود: ستاره‌دارها بالا، بقیه پایین
+                reload();
             });
             h.play.setOnClickListener(v -> openInStudio(doc));
             h.edit.setOnClickListener(v -> showEditDialog(doc));
