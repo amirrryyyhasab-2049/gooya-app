@@ -6,6 +6,7 @@ import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.util.AttributeSet;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -69,7 +70,12 @@ public final class NavControlsView extends FrameLayout {
     private final RectF tmp = new RectF();
 
     public NavControlsView(Context context) {
-        super(context);
+        this(context, null);
+    }
+
+    /** این سازنده برای ساخته‌شدن از XML (fragment_studio) الزامی است؛ نبودنش باعث کرش موقع باز شدن می‌شد */
+    public NavControlsView(Context context, AttributeSet attrs) {
+        super(context, attrs);
         density = context.getResources().getDisplayMetrics().density;
         setWillNotDraw(false);
         setClipChildren(false);
