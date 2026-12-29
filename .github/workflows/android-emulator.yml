@@ -1,0 +1,90 @@
+name: Test Android App on Emulator
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.5'
+          validate-wrappers: false
+
+      - name: Build debug APK
+        run: |
+          cd android
+          gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run app on Android emulator and take screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -e
+            mkdir -p screenshots
+
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -W -n app.gooya.tts2/app.gooya.tts.MainActivity
+            sleep 15
+            adb exec-out screencap -p > screenshots/01-home.png
+
+            W=$(adb shell wm size | tr -d '\r' | sed 's/.*: //' | cut -dx -f1)
+            H=$(adb shell wm size | tr -d '\r' | sed 's/.*: //' | cut -dx -f2)
+
+            # Open the side menu (it opens from the right in Persian layout).
+            adb shell input swipe $((W * 95 / 100)) $((H / 2)) $((W * 30 / 100)) $((H / 2)) 300
+            sleep 2
+            adb exec-out screencap -p > screenshots/02-menu.png
+
+            # Tap the PDF item in the menu.
+            adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+            adb shell cat /sdcard/ui.xml > ui.xml
+            COORD=$(python3 - <<'PY'
+            import re
+            xml = open("ui.xml", encoding="utf-8", errors="ignore").read()
+            m = re.search(r'text="PDF"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+            if m:
+                print((int(m.group(1)) + int(m.group(3))) // 2, (int(m.group(2)) + int(m.group(4))) // 2)
+            PY
+            )
+            if [ -n "$COORD" ]; then
+              adb shell input tap $COORD
+              sleep 3
+              adb exec-out screencap -p > screenshots/03-pdf.png
+            fi
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gooya-android-screenshots
+          path: screenshots/
+          if-no-files-found: warning
